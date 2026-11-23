@@ -2,7 +2,6 @@ env/
 secret.yml
 test/
 doc/
-*.sql
 .idea
 logs/
 target/
