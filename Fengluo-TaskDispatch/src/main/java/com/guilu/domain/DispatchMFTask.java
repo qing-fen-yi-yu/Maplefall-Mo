@@ -1,5 +1,8 @@
 package com.guilu.domain;
 
+import com.guilu.exception.BusinessException.TaskException;
+import com.guilu.manager.TaskManager;
+import com.guilu.utils.ObjectUtils;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -24,11 +27,12 @@ public class DispatchMFTask extends Task implements Runnable {
     private final Object[] args;
 
     @Nullable
-    private volatile Scheduler scheduler;
+    private volatile Scheduler scheduler; // Quartz调度器
     @Nullable
     private volatile JobKey jobKey;
 
     private final ApplicationContext applicationContext;
+    private TaskManager taskManager;
 
     public DispatchMFTask(String beanName, Method method, String taskId,
                           Object[] args, ApplicationContext applicationContext) {
@@ -42,7 +46,17 @@ public class DispatchMFTask extends Task implements Runnable {
     @Override
     public void run() {
         try {
+            if(ObjectUtils.isEmpty(taskManager)){
+                this.taskManager = applicationContext.getBean(TaskManager.class);
+            }
             Object bean = applicationContext.getBean(beanName);
+            if(ObjectUtils.isEmpty(bean)){
+                boolean removeRes = taskManager.removeMFTaskByName(getTaskId());
+                if (!removeRes) {
+                    log.error("无效调度任务移除失败");
+                }
+                throw new TaskException("执行类Bean不存在");
+            }
             Method invocable = AopUtils.selectInvocableMethod(method, bean.getClass());
             ReflectionUtils.makeAccessible(invocable);
             invocable.invoke(bean, args.clone());
@@ -61,12 +75,13 @@ public class DispatchMFTask extends Task implements Runnable {
         this.jobKey = jobKey;
     }
 
-    public void cancel() {
-        if (scheduler == null || jobKey == null) return;
+    public boolean cancel() {
+        if (scheduler == null || jobKey == null) return false;
         try {
-            scheduler.deleteJob(jobKey);
+            return scheduler.deleteJob(jobKey);
         } catch (SchedulerException e) {
             log.error("取消 Quartz 任务失败 taskId={}", getTaskId(), e);
         }
+        return false;
     }
 }

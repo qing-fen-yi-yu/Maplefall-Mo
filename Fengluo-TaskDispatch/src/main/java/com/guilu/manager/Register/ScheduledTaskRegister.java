@@ -1,0 +1,65 @@
+package com.guilu.manager.Register;
+
+import com.guilu.domain.DispatchScheduledTask;
+import com.guilu.manager.TaskManager;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.support.ScheduledMethodRunnable;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledFuture;
+
+@Slf4j
+@ConditionalOnBean(ScheduledAnnotationBeanPostProcessor.class)
+@RequiredArgsConstructor
+public class ScheduledTaskRegister extends AbstractTaskRegister {
+    private final TaskManager taskManager;
+    private final ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor;
+
+    private static final Field FUTURE_FIELD;
+    static {
+        try {
+            FUTURE_FIELD = ScheduledTask.class.getDeclaredField("future");
+            FUTURE_FIELD.setAccessible(true);
+        } catch (NoSuchFieldException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void collectFutures() {
+        Set<ScheduledTask> tasks = scheduledAnnotationBeanPostProcessor.getScheduledTasks();
+        for (ScheduledTask st : tasks) {
+            if (!(st.getTask().getRunnable() instanceof ScheduledMethodRunnable smr)) {
+                continue;
+            }
+            Object target = smr.getTarget();
+            Method method = smr.getMethod();
+            ScheduledFuture<?> future = null;
+            try {
+                future = (ScheduledFuture<?>) FUTURE_FIELD.get(st);
+            } catch (IllegalAccessException e) {
+                log.error("Scheduled注册失败{}",e.getMessage(), e);
+            }
+
+            String taskId = createTaskId(target.getClass().getSimpleName(),method,null,null);
+            DispatchScheduledTask dst = new DispatchScheduledTask(taskId);
+            dst.setFuture(future);
+            register(dst);
+            log.info("Schedule任务执行完成");
+        }
+
+    }
+
+    @Override
+    public boolean register(com.guilu.domain.Task task) {
+        return taskManager.toRegistry(task);
+    }
+}

@@ -17,4 +17,6 @@ public @interface MFTask {
     String name() default "";
     // cron表达式
     String cron() default "";
+    //默认不自动启动任务
+    boolean startup() default false;
 }
