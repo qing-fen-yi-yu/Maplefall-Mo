@@ -2,6 +2,7 @@ package com.guilu.domain;
 
 import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.manager.TaskManager;
+import com.guilu.quartz.constants.GroupName;
 import com.guilu.utils.ObjectUtils;
 import lombok.Getter;
 import lombok.Setter;
@@ -18,18 +19,24 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 @Slf4j
-@Getter
-@Setter
 public class DispatchMFTask extends Task implements Runnable {
-
+    @Getter
+    @Setter
     private final String beanName;
+    @Getter
+    @Setter
     private final Method method;
+    @Getter
+    @Setter
     private final Object[] args;
 
     @Nullable
     private volatile Scheduler scheduler; // Quartz调度器
     @Nullable
     private volatile JobKey jobKey;
+    @Getter
+    @Setter
+    private volatile String group;
 
     private final ApplicationContext applicationContext;
     private TaskManager taskManager;
@@ -41,6 +48,8 @@ public class DispatchMFTask extends Task implements Runnable {
         this.method = method;
         this.args = args == null ? new Object[0] : args.clone();
         this.applicationContext = applicationContext;
+        this.jobKey = new JobKey(taskId);
+        this.group = GroupName.DEFAULT; //默认为Bean
     }
 
     @Override
@@ -74,14 +83,20 @@ public class DispatchMFTask extends Task implements Runnable {
         this.scheduler = scheduler;
         this.jobKey = jobKey;
     }
-
     public boolean cancel() {
-        if (scheduler == null || jobKey == null) return false;
+        Scheduler scheduler1 = scheduler;
+        if (scheduler1 == null || jobKey == null){
+            log.warn("任务取消失败,cause:任务调度器/jobkey为null");
+            return false;
+        }
         try {
-            return scheduler.deleteJob(jobKey);
+            return scheduler1.deleteJob(jobKey);
         } catch (SchedulerException e) {
             log.error("取消 Quartz 任务失败 taskId={}", getTaskId(), e);
         }
         return false;
+    }
+    public Object getRunTaskBean(){
+        return applicationContext.getBean(beanName);
     }
 }

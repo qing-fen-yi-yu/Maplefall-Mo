@@ -4,44 +4,87 @@ import com.guilu.annotation.MFTask;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.Task;
 import com.guilu.manager.TaskManager;
+import com.guilu.quartz.constants.DataKey;
+import com.guilu.quartz.MfTaskUtils;
+import com.guilu.quartz.constants.GroupName;
 import com.guilu.utils.ObjectUtils;
+import com.guilu.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.quartz.*;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.event.EventListener;
 import org.springframework.lang.NonNull;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 @RequiredArgsConstructor
 public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProcessor {
-
+    Set<Scheduler> startupTask = ConcurrentHashMap.newKeySet();
     private final TaskManager taskManager;
     private final ApplicationContext applicationContext;
-
     @Override
     public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String beanName) throws BeansException {
         Class<?> beanClass = AopUtils.getTargetClass(bean);
-        for (Method method : findMethodByAnno(beanClass, MFTask.class)) {
-            MFTask anno = method.getAnnotation(MFTask.class);
-            if (anno == null) continue;
+        Method[] methods = findMethodByAnno(beanClass, MFTask.class);
+        for(Method method : methods){
+            MFTask annotation = method.getAnnotation(MFTask.class);
+            if(!ObjectUtils.isEmpty(annotation)){
+                Parameter[] parameters = method.getParameters();
+                String taskId = createTaskId(beanName, method,annotation.name(),annotation.value());
+                DispatchMFTask dispatchMFTask = new DispatchMFTask(beanName,method,taskId,parameters,applicationContext);
 
-            String taskId = createTaskId(beanName, method, anno.name(), anno.value());
-            DispatchMFTask task = new DispatchMFTask(
-                    beanName, method, taskId, method.getParameters(), applicationContext);
-            if (!register(task)) {
-                log.error("任务注册失败（taskId 冲突）: taskId={}", taskId);
+                if(annotation.startup() && !StringUtils.isBlank(annotation.cron())){
+                    // 需要进行立即启动的任务
+                    try {
+                        Scheduler schedulerByCron =
+                                MfTaskUtils.getSchedulerByCron(annotation.cron(),
+                                        MfTaskUtils.getJobDetail(dispatchMFTask,
+                                                Map.of(DataKey.MFTASK,dispatchMFTask)
+                                        ));
+                        if(ObjectUtils.isNotEmpty(schedulerByCron)){
+                            startupTask.add(schedulerByCron);
+                            dispatchMFTask.setQuartzSchedule(schedulerByCron,new JobKey(taskId, GroupName.DEFAULT));
+                        } else {
+                            log.error("任务执行失败");
+                        }
+                    } catch (SchedulerException e) {
+                        log.error(e.getMessage(),e);
+                    }
+                }
+                if(!register(dispatchMFTask)){
+                    log.error("{taskId}注册失败");
+                }
             }
         }
         return bean;
     }
-
+    @EventListener(ApplicationReadyEvent.class)
+    public void toStart() {
+        for (Scheduler s : startupTask) {
+            try {
+                if (!s.isStarted()) s.start();
+            } catch (SchedulerException e) {
+                log.error("初始化任务调度失败", e);
+            }
+        }
+        if(!startupTask.isEmpty()){
+            log.info("累计丢弃任务{}",startupTask.size());
+        }
+        startupTask.clear();
+    }
     @Override
     public boolean register(Task task) {
-        if (ObjectUtils.isEmpty(task)) {
+        if(ObjectUtils.isEmpty(task)){
             log.error("任务参数为空");
             return false;
         }
