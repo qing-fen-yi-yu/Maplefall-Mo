@@ -1,21 +1,26 @@
 package com.guilu.quartz;
 
 import com.guilu.domain.DispatchMFTask;
+import com.guilu.enums.TriggerType;
+import com.guilu.exception.BusinessException.TaskException;
+import com.guilu.utils.StringUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
 import org.quartz.impl.StdSchedulerFactory;
 
 import java.util.Map;
 
+@Slf4j
 public class MfTaskUtils {
     private static final SchedulerFactory schedulerFactory = new StdSchedulerFactory();
     public static Scheduler getSchedulerByCron(String cronStr, JobDetail jobDetail) throws SchedulerException {
         Scheduler scheduler = schedulerFactory.getScheduler();
-        CronTrigger trigger = TriggerBuilder.newTrigger()
-                .startNow()
-                .withIdentity(cronStr)
-                .withSchedule(CronScheduleBuilder.cronSchedule(cronStr))
-                .build();
-        scheduler.scheduleJob(jobDetail, trigger);
+        scheduler.scheduleJob(jobDetail, createTrigger(new String[]{cronStr}, TriggerType.CRON));
+        return scheduler;
+    }
+    public static Scheduler getSchedulerByTime(String[] config,JobDetail jobDetail) throws SchedulerException {
+        Scheduler scheduler = schedulerFactory.getScheduler();
+        scheduler.scheduleJob(jobDetail, createTrigger(config,TriggerType.SIMPLE));
         return scheduler;
     }
     public static JobDetail getJobDetail(DispatchMFTask task,JobDataMap jobDataMap) {
@@ -27,12 +32,36 @@ public class MfTaskUtils {
     public static JobDetail getJobDetail(DispatchMFTask task, Map<String, Object> map) {
         return getJobDetail(task,toJobDataMap(map));
     }
-    public static JobDataMap createJobDataMap(){
-        return new JobDataMap();
-    }
+
+
     private static JobDataMap toJobDataMap(Map<String,Object> map){
         JobDataMap jobDataMap = new JobDataMap();
         jobDataMap.putAll(map);
         return  jobDataMap;
+    }
+    private static Trigger createTrigger(String[] st,TriggerType triggerType){
+        if(st==null||st.length==0|| StringUtils.isBlank(st[0])){
+            throw new TaskException("任务配置参数为空");
+        }
+        //todo 暂时不考虑错过策略
+        if(triggerType.equals(TriggerType.SIMPLE)){
+            if(StringUtils.isBlank(st[1])) throw new TaskException("任务配置参数为空");
+            SimpleScheduleBuilder simpleScheduleBuilder = SimpleScheduleBuilder.simpleSchedule()
+                    .withMisfireHandlingInstructionFireNow()
+                    .withRepeatCount(Integer.parseInt(st[0]))
+                    .withIntervalInSeconds(Integer.parseInt(st[1]));
+            return TriggerBuilder.newTrigger()
+                    .startNow()
+                    .withSchedule(simpleScheduleBuilder)
+                    .build();
+        } else if(triggerType.equals(TriggerType.CRON)){
+            CronScheduleBuilder cronScheduleBuilder = CronScheduleBuilder.cronSchedule(st[0]);
+            return TriggerBuilder.newTrigger()
+                    .startNow()
+                    .withSchedule(cronScheduleBuilder)
+                    .build();
+        }
+        log.error("该触发策略不存在");
+        return null;
     }
 }

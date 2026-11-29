@@ -11,9 +11,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.scheduling.annotation.Scheduled;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 //实例管理器
@@ -21,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InstanceManager {
     @Getter
     private final String curAppName;
+    @Getter
+    private final String curInstanceId;
     private static final long ALIVE_TIME = 60000L;
 
     private final DiscoveryClient discoveryClient;
@@ -29,9 +34,16 @@ public class InstanceManager {
     @Getter
     private final Map<String, ServiceInstance> instanceMap = new ConcurrentHashMap<>();
 
-    public InstanceManager(DiscoveryClient discoveryClient, Environment environment) {
+    public InstanceManager(DiscoveryClient discoveryClient, Environment environment){
+        String instanceId1;
         this.curAppName = environment.getProperty("spring.application.name");
         this.discoveryClient = discoveryClient;
+        try {
+            instanceId1 = getServiceName(curAppName, InetAddress.getLocalHost().getHostAddress(), Integer.valueOf(Objects.requireNonNull(environment.getProperty("server.port"))));
+        } catch (UnknownHostException e) {
+            instanceId1 = null;
+        }
+        this.curInstanceId = instanceId1;
     }
 
     @Scheduled(cron = "*/30 * * * * *")
@@ -82,12 +94,12 @@ public class InstanceManager {
         instanceManagers.forEach(instanceManager -> instanceManager.clear(removeInstances));
     }
 
-    public String getService(String serviceName, String host, Integer port) {
+    public String getServiceName(String serviceName, String host, Integer port) {
         return String.format("%s@%s:%d", serviceName, host, port);
     }
 
     public String getService(String serviceName, ServiceInstance instance) {
-        return getService(serviceName, instance.getHost(), instance.getPort());
+        return getServiceName(serviceName, instance.getHost(), instance.getPort());
     }
 
     public List<ServiceInstance> getInstance(String service) {

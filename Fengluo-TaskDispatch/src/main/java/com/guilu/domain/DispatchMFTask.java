@@ -1,5 +1,7 @@
 package com.guilu.domain;
 
+import com.guilu.enums.TaskStatus;
+import com.guilu.enums.TriggerType;
 import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.manager.TaskManager;
 import com.guilu.quartz.constants.GroupName;
@@ -21,22 +23,23 @@ import java.lang.reflect.Method;
 @Slf4j
 public class DispatchMFTask extends Task implements Runnable {
     @Getter
-    @Setter
     private final String beanName;
     @Getter
-    @Setter
     private final Method method;
     @Getter
-    @Setter
     private final Object[] args;
 
     @Nullable
+    @Getter
     private volatile Scheduler scheduler; // Quartz调度器
     @Nullable
     private volatile JobKey jobKey;
     @Getter
     @Setter
     private volatile String group;
+    @Setter
+    @Getter
+    private TriggerType triggerType;
 
     private final ApplicationContext applicationContext;
     private TaskManager taskManager;
@@ -83,6 +86,7 @@ public class DispatchMFTask extends Task implements Runnable {
         this.scheduler = scheduler;
         this.jobKey = jobKey;
     }
+
     public boolean cancel() {
         Scheduler scheduler1 = scheduler;
         if (scheduler1 == null || jobKey == null){

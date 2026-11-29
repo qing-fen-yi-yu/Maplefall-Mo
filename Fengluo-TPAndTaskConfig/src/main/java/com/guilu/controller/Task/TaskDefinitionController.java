@@ -30,18 +30,18 @@ public class TaskDefinitionController {
     }
     @GetMapping("/getById/{id}")
     @ApiOperation("根据Id获取任务详细信息")
-    public Result<TaskDefinition> getTaskDefinition(@PathVariable Long id){
+    public Result<TaskDefinition> getTaskDefinition(@PathVariable String id){
         return Result.success(taskDefinitionService.getById(id));
     }
     @DeleteMapping("del/{id}")
     @ApiOperation("根据Id删除任务(同时删除任务组中的任务)")
-    public Result<Void> deleteTaskDefinitionById(@PathVariable Long id){
+    public Result<Void> deleteTaskDefinitionById(@PathVariable String id){
         taskDefinitionService.removeById(id);
         return Result.success();
     }
     @ApiOperation("根据任务Id执行任务")
     @PostMapping("run/task/{id}")
-    public Result<String> runTask(@PathVariable Long id){
-        return Result.success(taskDefinitionService.runTask(id));
+    public Result<String> runTask(@PathVariable String id,@RequestParam String instanceId,@RequestParam Boolean test){
+        return Result.success(taskDefinitionService.runTask(id,instanceId,test));
     }
 }

@@ -1,5 +1,7 @@
 package com.guilu.quartz;
 
+import com.guilu.Event.TaskExecutionEvent;
+import com.guilu.EventPublisher.AbstractEventPublisher;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.quartz.constants.DataKey;
@@ -11,6 +13,7 @@ import org.quartz.JobExecutionException;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.time.LocalDateTime;
 
 @Slf4j
 public class MftaskJob implements Job {
@@ -31,23 +34,38 @@ public class MftaskJob implements Job {
             throw new TaskException(
                     "目标 Bean 不存在: beanName=" + mfTask.getBeanName());
         }
-
         Object[] args = mfTask.getArgs();
         if (args == null) {
             args = new Object[0];
         }
+        Object invokeRes = null;
+        Throwable throwable = null;
+        LocalDateTime start = LocalDateTime.now();
         try {
             method.setAccessible(true);
-            method.invoke(target, args);
+            invokeRes = method.invoke(target, args);
         } catch (InvocationTargetException e) {
-            Throwable cause = e.getTargetException();
-            log.error("MFTask 执行异常: taskId={}", mfTask.getTaskId(), cause);
-            throw new JobExecutionException(cause, false);
+            throwable = e.getTargetException();
+            log.error("MFTask 执行异常: taskId={}", mfTask.getTaskId(), throwable);
+            throw new JobExecutionException(throwable, false);
         } catch (IllegalAccessException e) {
+            throwable = e;
             throw new TaskException(
                     "无法访问目标方法（权限限制）: " + method, e);
         } catch (IllegalArgumentException e) {
+            throwable = e;
             throw new TaskException("参数不匹配: method=" + method + ", args=" + args.length, e);
+        }finally {
+            LocalDateTime end = LocalDateTime.now();
+            toWriteExecutionLog(mfTask,invokeRes,throwable,start,end);
+        }
+    }
+    private void toWriteExecutionLog(DispatchMFTask task, Object invokeRes,
+                                     Throwable throwable, LocalDateTime start, LocalDateTime end) {
+        try {
+            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this, task, invokeRes, throwable, start, end));
+        } catch (Exception e) {
+            log.error("发布任务执行事件失败: taskId={}", task.getTaskId(), e);
         }
     }
 }

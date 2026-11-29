@@ -1,6 +1,7 @@
 package com.guilu.manager.Register;
 
 import com.guilu.domain.DispatchScheduledTask;
+import com.guilu.enums.TaskStatus;
 import com.guilu.manager.TaskManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,6 @@ import org.springframework.scheduling.support.ScheduledMethodRunnable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 
 @Slf4j
@@ -60,6 +60,7 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
 
     @Override
     public boolean register(com.guilu.domain.Task task) {
+        task.setTaskStatus(TaskStatus.Started);
         return taskManager.toRegistry(task);
     }
 }

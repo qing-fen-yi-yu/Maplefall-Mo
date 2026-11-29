@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import java.time.LocalDateTime;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.io.Serializable;
+
+import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -22,6 +24,7 @@ import lombok.experimental.Accessors;
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
 @TableName("task_execution")
+@Builder
 public class TaskExecution implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -33,22 +36,16 @@ public class TaskExecution implements Serializable {
     private Long id;
 
     /**
-     * 执行ID，全局唯一
-     */
-    @TableField("execution_id")
-    private String executionId;
-
-    /**
      * 任务ID
      */
     @TableField("task_id")
-    private Long taskId;
+    private String taskId;
 
     /**
      * 任务组ID
      */
     @TableField("group_id")
-    private Long groupId;
+    private String groupId;
 
     /**
      * 服务名
@@ -63,7 +60,7 @@ public class TaskExecution implements Serializable {
     private String instanceId;
 
     /**
-     * 触发类型：CRON/MANUAL/API/RETRY/SYSTEM
+     * 触发类型：CRON/SIMPLE/RETRY
      */
     @TableField("trigger_type")
     private String triggerType;
@@ -91,9 +88,14 @@ public class TaskExecution implements Serializable {
      */
     @TableField("duration_ms")
     private Long durationMs;
+    /**
+     * 执行结果
+     */
+    @TableField("duration_res")
+    private String durationRes;
 
     /**
-     * 执行状态：0待执行，1执行中，2成功，3失败，4已取消，5超时
+     * 执行状态：0成功，1失败2超时
      */
     @TableField("status")
     private Integer status;
@@ -103,12 +105,6 @@ public class TaskExecution implements Serializable {
      */
     @TableField("retry_count")
     private Integer retryCount;
-
-    /**
-     * 执行工作节点
-     */
-    @TableField("worker")
-    private String worker;
 
     /**
      * 请求ID
@@ -126,7 +122,7 @@ public class TaskExecution implements Serializable {
      * 错误码
      */
     @TableField("error_code")
-    private String errorCode;
+    private Integer errorCode;
 
     /**
      * 错误信息
@@ -151,6 +147,4 @@ public class TaskExecution implements Serializable {
      */
     @TableField("updated_at")
     private LocalDateTime updatedAt;
-
-
 }

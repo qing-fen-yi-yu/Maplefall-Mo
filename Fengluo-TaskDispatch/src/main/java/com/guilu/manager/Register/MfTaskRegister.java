@@ -3,6 +3,8 @@ package com.guilu.manager.Register;
 import com.guilu.annotation.MFTask;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.Task;
+import com.guilu.enums.TaskStatus;
+import com.guilu.enums.TriggerType;
 import com.guilu.manager.TaskManager;
 import com.guilu.quartz.constants.DataKey;
 import com.guilu.quartz.MfTaskUtils;
@@ -54,6 +56,8 @@ public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProc
                         if(ObjectUtils.isNotEmpty(schedulerByCron)){
                             startupTask.add(schedulerByCron);
                             dispatchMFTask.setQuartzSchedule(schedulerByCron,new JobKey(taskId, GroupName.DEFAULT));
+                            dispatchMFTask.setTaskStatus(TaskStatus.Started);
+                            dispatchMFTask.setTriggerType(TriggerType.CRON);
                         } else {
                             log.error("任务执行失败");
                         }
@@ -72,13 +76,13 @@ public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProc
     public void toStart() {
         for (Scheduler s : startupTask) {
             try {
-                if (!s.isStarted()) s.start();
+                if (!s.isStarted()) {
+                    s.start();
+                    startupTask.remove(s);
+                }
             } catch (SchedulerException e) {
-                log.error("初始化任务调度失败", e);
+                log.error("{}初始化任务调度失败",s,e);
             }
-        }
-        if(!startupTask.isEmpty()){
-            log.info("累计丢弃任务{}",startupTask.size());
         }
         startupTask.clear();
     }

@@ -1,7 +1,6 @@
 package com.guilu.annotation;
 
 import org.springframework.core.annotation.AliasFor;
-import com.guilu.enums.MisFireHandlingType;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;

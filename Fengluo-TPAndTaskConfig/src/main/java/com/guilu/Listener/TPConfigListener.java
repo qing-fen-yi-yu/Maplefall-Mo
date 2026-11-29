@@ -80,7 +80,7 @@ public class TPConfigListener extends AbstractInstanceManager {
     }
 
     public Collection<DynamicPoolSnapshot> getDynamicPoolSnapshotByService(String service, String host, Integer port) {
-        Set<DynamicPoolSnapshot> set = dynamicPoolSnapshotMap.get(instanceManager.getService(service, host, port));
+        Set<DynamicPoolSnapshot> set = dynamicPoolSnapshotMap.get(instanceManager.getServiceName(service, host, port));
         return set == null ? Collections.emptyList() :
                 new HashSet<>(set);
     }

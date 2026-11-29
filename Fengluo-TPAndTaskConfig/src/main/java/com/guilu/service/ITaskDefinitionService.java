@@ -15,5 +15,5 @@ public interface ITaskDefinitionService extends IService<TaskDefinition> {
 
     void addTaskDefinition(TaskDefinition taskDefinition);
 
-    String runTask(Long id);
+    String runTask(String id,String instanceId,Boolean test);
 }

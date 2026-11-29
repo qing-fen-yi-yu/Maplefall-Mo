@@ -7,16 +7,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 
+import java.net.UnknownHostException;
+
 @Slf4j
 @Configuration
 public class InstanceConfiguration {
     @Bean
-    public InstanceManager instanceManager(DiscoveryClient discoveryClient, Environment environment) {
+    public InstanceManager instanceManager(DiscoveryClient discoveryClient, Environment environment){
         return new InstanceManager(discoveryClient, environment);
     }
-//    @Bean
-//    @ConditionalOnProperty(name = "web.dispatch.instance.scan.enabled", matchIfMissing = true, havingValue = "true")
-//    public InstanceScanJob instanceScanJob(InstanceManager instanceManager) {
-//        return new InstanceScanJob(instanceManager);
-//    }
 }
