@@ -5,16 +5,15 @@ import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.Task;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 public class TaskManager {
     private final Map<String, DispatchScheduledTask> scheduleTasks = new ConcurrentHashMap<>();
     private final Map<String, DispatchMFTask> mfTasks = new ConcurrentHashMap<>();
-
+    //取消任务队列
+    private final Map<String, Task> cancelTasks = new ConcurrentHashMap<>();
     public Map<String, DispatchMFTask> getMfTasks() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(mfTasks));
     }
@@ -29,7 +28,12 @@ public class TaskManager {
     public DispatchScheduledTask getScheduledTaskByName(String name){
         return scheduleTasks.get(name);
     }
-
+    public Map<String, Task> getCancelTasks() {
+        return  Collections.unmodifiableMap(cancelTasks);
+    }
+    public Task getCancelTask(String taskId){
+        return cancelTasks.get(taskId);
+    }
     public boolean toRegistry(Task task) {
         if (task == null) return false;
         try {
@@ -49,26 +53,35 @@ public class TaskManager {
     }
 
     public boolean removeScheduledTaskByName(String taskId) {
-        try {
-            boolean cancel = getScheduledTaskByName(taskId).cancel();
-            //只有取消成功时才进行移除注册
-            if(cancel){
-                DispatchScheduledTask remove = scheduleTasks.remove(taskId);
-                return remove != null;
-            }
-        } catch (Exception e){
-            log.error("取消任务失败",e);
+        DispatchScheduledTask task = getScheduledTaskByName(taskId);
+        if (task == null) {
             return false;
         }
-        return  false;
+        try {
+            boolean cancel = task.cancel();
+            if (!cancel) {
+                log.warn("Schedule cancel error: taskId={}", taskId);
+                return false;
+            }
+            boolean removed = scheduleTasks.remove(taskId, task);
+            cancelTasks.put(taskId, task);
+            return true;
+        } catch (Exception e) {
+            log.error("取消任务失败: taskId={}", taskId, e);
+            return false;
+        }
     }
 
     public boolean removeMFTaskByName(String taskId) {
         try {
-            boolean cancel = getMFTaskByName(taskId).cancel();
+            DispatchMFTask mfTask = getMFTaskByName(taskId);
+            boolean cancel = mfTask.cancel();
             if(cancel){
                 DispatchMFTask removed = mfTasks.remove(taskId);
-                return removed != null;
+                cancelTasks.put(taskId, mfTask);
+                return true;
+            } else {
+                log.warn("mftask cancel error: taskId={}", taskId);
             }
         } catch (Exception e){
             log.error("取消任务失败",e);

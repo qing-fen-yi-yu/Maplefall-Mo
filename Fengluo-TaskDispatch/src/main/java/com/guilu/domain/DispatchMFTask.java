@@ -40,18 +40,22 @@ public class DispatchMFTask extends Task implements Runnable {
     @Setter
     @Getter
     private TriggerType triggerType;
+    @Setter
+    @Getter
+    private String cron;
 
     private final ApplicationContext applicationContext;
     private TaskManager taskManager;
 
     public DispatchMFTask(String beanName, Method method, String taskId,
-                          Object[] args, ApplicationContext applicationContext) {
+                          Object[] args,String cron, ApplicationContext applicationContext) {
         super(taskId);
         this.beanName = beanName;
         this.method = method;
         this.args = args == null ? new Object[0] : args.clone();
         this.applicationContext = applicationContext;
-        this.jobKey = new JobKey(taskId);
+        this.jobKey = new JobKey(getTaskId());
+        this.cron = cron;
         this.group = GroupName.DEFAULT; //默认为Bean
     }
 

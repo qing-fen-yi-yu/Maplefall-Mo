@@ -6,6 +6,8 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import java.time.LocalDateTime;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.io.Serializable;
+
+import com.guilu.enums.TaskType;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -42,7 +44,7 @@ public class TaskDefinition implements Serializable {
      * 任务类型
      */
     @TableField("task_type")
-    private String taskType;
+    private TaskType taskType;
 
     /**
      * 任务处理器标识
@@ -139,6 +141,4 @@ public class TaskDefinition implements Serializable {
      */
     @TableField("deleted")
     private Integer deleted;
-
-
 }

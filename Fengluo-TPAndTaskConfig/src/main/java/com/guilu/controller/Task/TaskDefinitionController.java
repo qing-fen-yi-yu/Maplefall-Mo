@@ -3,10 +3,14 @@ package com.guilu.controller.Task;
 
 import com.guilu.domain.Result;
 import com.guilu.domain.po.TaskDefinition;
+import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.service.ITaskDefinitionService;
 import io.swagger.annotations.ApiOperation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Set;
 
 /**
  * <p>
@@ -41,7 +45,12 @@ public class TaskDefinitionController {
     }
     @ApiOperation("根据任务Id执行任务")
     @PostMapping("run/task/{id}")
-    public Result<String> runTask(@PathVariable String id,@RequestParam String instanceId,@RequestParam Boolean test){
+    public Result<TaskExecutionVo> runTask(@PathVariable String id, @RequestParam String instanceId, @RequestParam Boolean test){
         return Result.success(taskDefinitionService.runTask(id,instanceId,test));
+    }
+    @GetMapping("获取当前等待运行的任务")
+    @PostMapping("/get/wait/task")
+    public Result<Set<String>> getWaitTask(){
+        return Result.success(taskDefinitionService.getWaitTask());
     }
 }

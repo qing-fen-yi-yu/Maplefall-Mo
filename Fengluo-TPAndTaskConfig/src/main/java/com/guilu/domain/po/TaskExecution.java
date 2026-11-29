@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import com.baomidou.mybatisplus.annotation.TableId;
 import java.io.Serializable;
 
+import com.guilu.enums.TaskExecutionStatus;
 import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -46,7 +47,8 @@ public class TaskExecution implements Serializable {
      */
     @TableField("group_id")
     private String groupId;
-
+    @TableField("handler")
+    private String handler;
     /**
      * 服务名
      */
@@ -98,7 +100,7 @@ public class TaskExecution implements Serializable {
      * 执行状态：0成功，1失败2超时
      */
     @TableField("status")
-    private Integer status;
+    private TaskExecutionStatus status;
 
     /**
      * 当前重试次数

@@ -11,7 +11,7 @@
  Target Server Version : 80411
  File Encoding         : 65001
 
- Date: 21/11/2026 09:58:07
+ Date: 29/11/2026 23:35:08
 */
 
 SET NAMES utf8mb4;
@@ -25,7 +25,7 @@ CREATE TABLE `task_definition`  (
   `id` bigint(0) UNSIGNED NOT NULL COMMENT '主键ID',
   `task_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务名称',
   `task_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务类型',
-  `handler` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务处理器标识',
+  `handler` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务处理类',
   `cron_expression` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT 'Cron表达式',
   `status` tinyint(0) UNSIGNED NOT NULL DEFAULT 1 COMMENT '任务状态：0禁用，1启用',
   `priority` int(0) NOT NULL DEFAULT 0 COMMENT '优先级，数值越大优先级越高',
@@ -56,38 +56,33 @@ CREATE TABLE `task_definition`  (
 DROP TABLE IF EXISTS `task_execution`;
 CREATE TABLE `task_execution`  (
   `id` bigint(0) UNSIGNED NOT NULL COMMENT '主键ID',
-  `execution_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '执行ID，全局唯一',
-  `task_id` bigint(0) UNSIGNED NOT NULL COMMENT '任务ID',
-  `group_id` bigint(0) UNSIGNED NULL DEFAULT NULL COMMENT '任务组ID',
+  `task_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '任务ID',
+  `group_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '任务组ID',
+  `handler` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '处理者',
   `service_name` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '服务名',
   `instance_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '实例ID',
-  `trigger_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '触发类型：CRON/MANUAL/API/RETRY/SYSTEM',
+  `trigger_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL COMMENT '触发类型：CRON/SIMPLE/RETRY',
   `scheduled_at` datetime(3) NULL DEFAULT NULL COMMENT '计划触发时间',
   `start_time` datetime(3) NULL DEFAULT NULL COMMENT '开始时间',
   `end_time` datetime(3) NULL DEFAULT NULL COMMENT '结束时间',
   `duration_ms` bigint(0) UNSIGNED NULL DEFAULT NULL COMMENT '执行耗时，单位毫秒',
-  `status` tinyint(0) UNSIGNED NOT NULL DEFAULT 0 COMMENT '执行状态：0待执行，1执行中，2成功，3失败，4已取消，5超时',
+  `duration_res` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '执行结果',
+  `status` tinyint(0) UNSIGNED NOT NULL DEFAULT 0 COMMENT '执行状态：0成功，1失败，2超时',
   `retry_count` int(0) UNSIGNED NOT NULL DEFAULT 0 COMMENT '当前重试次数',
-  `worker` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '执行工作节点',
   `request_id` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '请求ID',
   `trace_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '链路追踪ID',
-  `error_code` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '错误码',
+  `error_code` int(0) NULL DEFAULT NULL COMMENT '错误码',
   `error_message` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL COMMENT '错误信息',
   `result_summary` varchar(2000) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL COMMENT '结果摘要',
   `created_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   `updated_at` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE INDEX `uk_task_execution_id`(`execution_id`) USING BTREE,
   INDEX `idx_task_execution_task_start`(`task_id`, `start_time`) USING BTREE,
   INDEX `idx_task_execution_group_start`(`group_id`, `start_time`) USING BTREE,
   INDEX `idx_task_execution_status_start`(`status`, `start_time`) USING BTREE,
   INDEX `idx_task_execution_service_instance`(`service_name`, `instance_id`) USING BTREE,
   INDEX `idx_task_execution_request_id`(`request_id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = '任务执行信息' ROW_FORMAT = Dynamic;
-
--- ----------------------------
--- Records of task_execution
--- ----------------------------
 
 -- ----------------------------
 -- Table structure for task_group

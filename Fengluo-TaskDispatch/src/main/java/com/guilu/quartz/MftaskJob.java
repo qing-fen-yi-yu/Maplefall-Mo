@@ -17,7 +17,9 @@ import java.time.LocalDateTime;
 
 @Slf4j
 public class MftaskJob implements Job {
-
+    /**
+     * @param context-任务中必须携带mftask参数并传入DispatchMFTask对象
+     */
     @Override
     public void execute(JobExecutionContext context) throws JobExecutionException {
         JobDataMap data = context.getMergedJobDataMap();
@@ -57,13 +59,13 @@ public class MftaskJob implements Job {
             throw new TaskException("参数不匹配: method=" + method + ", args=" + args.length, e);
         }finally {
             LocalDateTime end = LocalDateTime.now();
-            toWriteExecutionLog(mfTask,invokeRes,throwable,start,end);
+            toWriteExecutionLog(mfTask,target,method,invokeRes,throwable,start,end);
         }
     }
-    private void toWriteExecutionLog(DispatchMFTask task, Object invokeRes,
+    private void toWriteExecutionLog(DispatchMFTask task, Object handler,Method method,Object invokeRes,
                                      Throwable throwable, LocalDateTime start, LocalDateTime end) {
         try {
-            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this, task, invokeRes, throwable, start, end));
+            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this,task, handler,method, invokeRes, throwable, start, end));
         } catch (Exception e) {
             log.error("发布任务执行事件失败: taskId={}", task.getTaskId(), e);
         }

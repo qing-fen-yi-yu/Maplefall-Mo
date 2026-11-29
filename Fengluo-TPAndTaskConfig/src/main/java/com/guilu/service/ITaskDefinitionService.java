@@ -2,6 +2,10 @@ package com.guilu.service;
 
 import com.guilu.domain.po.TaskDefinition;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.guilu.domain.vo.TaskExecutionVo;
+
+import java.util.List;
+import java.util.Set;
 
 /**
  * <p>
@@ -15,5 +19,7 @@ public interface ITaskDefinitionService extends IService<TaskDefinition> {
 
     void addTaskDefinition(TaskDefinition taskDefinition);
 
-    String runTask(String id,String instanceId,Boolean test);
+    TaskExecutionVo runTask(String id, String instanceId, Boolean test);
+
+    Set<String> getWaitTask();
 }

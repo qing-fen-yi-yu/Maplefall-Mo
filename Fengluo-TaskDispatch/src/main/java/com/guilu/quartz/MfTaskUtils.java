@@ -18,6 +18,10 @@ public class MfTaskUtils {
         scheduler.scheduleJob(jobDetail, createTrigger(new String[]{cronStr}, TriggerType.CRON));
         return scheduler;
     }
+
+    /**
+     * @param config-config 中第一个参数为执行次数，第二个参数为执行间隔
+     */
     public static Scheduler getSchedulerByTime(String[] config,JobDetail jobDetail) throws SchedulerException {
         Scheduler scheduler = schedulerFactory.getScheduler();
         scheduler.scheduleJob(jobDetail, createTrigger(config,TriggerType.SIMPLE));
@@ -49,7 +53,7 @@ public class MfTaskUtils {
             SimpleScheduleBuilder simpleScheduleBuilder = SimpleScheduleBuilder.simpleSchedule()
                     .withMisfireHandlingInstructionFireNow()
                     .withRepeatCount(Integer.parseInt(st[0]))
-                    .withIntervalInSeconds(Integer.parseInt(st[1]));
+                    .withIntervalInSeconds(StringUtils.isBlank(st[1]) ? 0:Integer.parseInt(st[1]));
             return TriggerBuilder.newTrigger()
                     .startNow()
                     .withSchedule(simpleScheduleBuilder)
