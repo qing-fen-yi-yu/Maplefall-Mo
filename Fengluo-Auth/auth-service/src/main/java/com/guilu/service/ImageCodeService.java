@@ -24,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 @Component
 @RequiredArgsConstructor
 public class ImageCodeService {
+    private static final Snowflake snowflake = new Snowflake();
     private final StringRedisTemplate redisTemplate;
     public boolean verifyCode(String code,String Id) {
         if(code == null || Id == null || code.isBlank() || Id.isBlank()){
@@ -37,7 +38,7 @@ public class ImageCodeService {
         return BooleanUtils.isTrue(vail.equals(code));
     }
     private Long saveCode(String code){
-        Long id = new Snowflake().nextId();
+        Long id = snowflake.nextId();
         // 返回验证码 ID 前完成保存，避免立即登录时验证码还未写入；五分钟后过期。
         redisTemplate.opsForValue().set(JwtConstants.IMAGE_CODE_KEY+id,code, Duration.ofMinutes(5));
         if(ObjectUtils.hasNull(id)){

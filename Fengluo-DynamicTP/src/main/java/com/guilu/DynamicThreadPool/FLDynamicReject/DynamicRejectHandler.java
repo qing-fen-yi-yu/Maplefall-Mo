@@ -61,7 +61,7 @@ public class DynamicRejectHandler implements RejectedExecutionHandler, Rejection
     public void rejectedExecution(Runnable r, ThreadPoolExecutor executor) {
         long rejectCount = count.incrementAndGet();
         publishRejectEvent(r, executor, type);
-        log.info("Rejected task: {}, poolId: {}, poolName: {}, type: {}, rejectCount: {}",
+        log.warn("Rejected task: {}, poolId: {}, poolName: {}, type: {}, rejectCount: {}",
                 r, poolId, poolName, type, rejectCount);
         delegate.rejectedExecution(r, executor);
     }

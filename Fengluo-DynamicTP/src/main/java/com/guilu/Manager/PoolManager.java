@@ -53,6 +53,7 @@ public class PoolManager {
         ExecutorService executor = (ExecutorService) pool;
         executor.shutdown();
         ALIVE_REGISTRY.remove(name, pool);
+        POOL_REGISTRY.remove(name, pool);
         COUNT.decrementAndGet();
     }
 }

@@ -1,10 +1,10 @@
-# 枫落 FengLuo
+# 枫落 MapleFall
 
 **面向 Spring Boot 服务的动态线程池管理与可观测性项目。**
 
 枫落围绕业务线程池的注册、运行状态查看和参数调整，提供 JVM 内动态线程池管理、Micrometer 可观测性及任务调度基础能力，并逐步建设配置管理与运维管理能力。远程配置闭环和多实例调度仍未完成。
 
-> 项目处于开发阶段。目前可以尝试本地线程池注册、查询与动态调参；远程配置下发、实例生效反馈和完整管理平台尚未完成。模块目录的存在不代表相应功能已交付。
+> 项目处于开发阶段。目前可以尝试本地线程池注册、查询与动态调参；远程配置下发、实例生效反馈和完整管理平台尚未完成。模块目录的存在不代表相应功能已交付。 已知问题与限制见文末“当前限制与后续方向”。
 
 
 ## 技术基线与阅读顺序
@@ -46,8 +46,7 @@
 | 账号与权限 | 已有用户、角色、菜单、用户角色关系及 JWT/Redis 认证授权代码       |
 | 网关 | 已有请求标识透传、路径检查和鉴权，当前用户服务路由为 `/maple/**`    |
 | 配置管理 | 已有线程池配置与快照的数据模型、Mapper 和基础服务代码，尚未完成远程应用流程 |
-| 任务调度 | `Fengluo-TaskDispatch` 提供本地任务注册与执行；`@MFTask` 由 Quartz 调度，`@Scheduled` 使用 Spring `TaskScheduler`；调度中心和分布式协调未实现 |
-| 搜索 | 已有 Elasticsearch 客户端配置；索引初始化 Runner 为空，业务检索待实现 |
+| 任务调度 | `Fengluo-TaskDispatch` 提供本地任务登记与执行；`@MFTask` 仅在 `startup=true` 且配置 cron 时由 Quartz 调度，`@Scheduled` 由 Spring 原生调度、本模块只收集其调度句柄；调度中心和分布式协调未实现 |
 | 监控中心与通知 | 模块已规划，集中管理与通知流程待建设                        |
 
 上表描述已有代码，整体验收状态见文末。线程池配置服务及任务管理 API 尚未形成完整的远程管理闭环；Quartz 在运行代码中用于 `@MFTask`，但尚未实现类似 XXL-JOB 的调度中心、分片、集群协调和运维界面。API 资产发现、行为基线、安全研判、防护回执与审计中心属于目标设计。
@@ -72,9 +71,6 @@ FengLuo/
 ├── Fengluo-Search/                 # Elasticsearch 接入基础
 ├── Fengluo-Notice/                 # 通知模块骨架
 ├── sql/                            # 本地数据库脚本
-├── doc/                            # 设计与开发文档
-├── README.md                       # 项目说明与接入指南
-└── pom.xml                         # Maven Reactor、依赖版本和 Java 17 配置
 ```
 
 ### 当前架构与设计方案
@@ -83,7 +79,7 @@ FengLuo/
 
 **线程池数据流**：业务 Bean 通过 `@DynamicThreadPool` 注册到 `Fengluo-DynamicTP` 的进程内注册表；`PoolUpdater` 修改已注册执行器，`PoolReporter` 生成快照。Starter 将 Reporter 适配为 SDK 的 `ThreadPoolSnapshotSource`，由 Micrometer Binder 定时更新指标，最终通过业务应用的 Actuator 暴露。当前注册表使用 JVM 级静态状态，配置更新事件是进程内 Spring 事件，不代表已实现跨实例同步。
 
-**任务执行流**：`TaskDispatchConfig` 根据 `task.dispatch.enabled` 与 `task.dispatch.type` 创建注册器。`MFTASK` 扫描 `@MFTask` 并用 Quartz 注册 Job/Trigger，Quartz Job 根据任务 ID 从 `TaskManager` 找到 Spring Bean 调用入口；`SPRINGSCHEDULED` 扫描 `@Scheduled` 并由 Spring `TaskScheduler` 执行。`TaskManager` 的任务映射是应用内存状态。Quartz 持久化模式取决于宿主 Quartz 配置；本项目没有提供中心化任务管理、分布式调度协议或 XXL-JOB 式控制台。
+**任务执行流**：`TaskDispatchConfig` 根据 `task.dispatch.enabled`（缺省开启）与 `task.dispatch.type`（缺省 `MFTASK`）创建注册器。`MFTASK` 注册器是一个 `BeanPostProcessor`，扫描 Bean 的 public 方法上的 `@MFTask` 并登记到 `TaskManager`；仅当 `startup=true` 且 `cron` 非空时，才通过 `MfTaskUtils` 使用 `StdSchedulerFactory` 创建的 Quartz 调度器注册 Job/Trigger，并在 `ApplicationReadyEvent` 后启动它。该调度器不是 Spring Boot `QuartzAutoConfiguration` 创建的 `Scheduler` Bean，生命周期不由 Spring 容器管理，代码中也没有关闭它的逻辑。`SPRINGSCHEDULED` 注册器不会自行调度任务，只在 `ApplicationReadyEvent` 后从 Spring 的 `ScheduledAnnotationBeanPostProcessor` 读取已调度任务的 `ScheduledFuture` 并登记到 `TaskManager`，因此要求应用已启用 `@EnableScheduling`。`TaskManager` 的任务映射是应用内存状态；本项目没有提供中心化任务管理、分布式调度协议或 XXL-JOB 式控制台。
 
 **观测数据流**：Monitor-Service 从 JVM MXBean、GC 通知和 OSHI 获取数据；Monitor-SDK 将 JVM、GC 和线程池快照绑定为 Micrometer 指标；Starter 按开关装配 Binder，并复用 Spring Boot Actuator/Prometheus 暴露端点。该链路是应用本地采集与暴露，不包含集中式时序存储或告警平台。
 
@@ -98,9 +94,9 @@ task:
       - springscheduled
 ```
 
-`type` 缺省为 `MFTASK`。`@MFTask` 支持 Quartz cron、具名 `Scheduler`、具名 Quartz `Trigger` 和 misfire 策略；`@Scheduled` 使用具名或默认 `TaskScheduler`。如配置只启用 `mftask`，Starter 不会创建默认 Spring `TaskScheduler`。
+`type` 缺省为 `MFTASK`。`@MFTask` 目前只有 `value`/`name`（任务标识）、`cron`（Quartz 表达式）和 `startup`（默认 `false`）三个属性：`startup=false` 时任务只被登记，不会按 cron 调度，也无法通过 `TaskManager` 取消。具名 `Scheduler`、具名 `Trigger` 与 misfire 策略尚未支持（`MisFireHandlingType` 枚举已存在，但注解并未使用）。`@MFTask` 只扫描 public 方法，且目标方法应为无参方法。`@Scheduled` 任务的调度器由应用自身的 Spring 调度配置决定，本模块不创建默认 `TaskScheduler`。
 
-注意：应用若同时启用了 Spring 的 `@EnableScheduling`，Spring 原生调度器也会处理 `@Scheduled` 方法，而本模块的 `SPRINGSCHEDULED` 注册器会再次注册它们，可能导致同一任务重复执行。当前 `Fengluo-TPAndTaskConfig` 启动类启用了 `@EnableScheduling`；启用本模块的 `SPRINGSCHEDULED` 前，应避免两套注册机制同时生效。
+注意：`SPRINGSCHEDULED` 要求应用已启用 `@EnableScheduling`，否则缺少 `ScheduledAnnotationBeanPostProcessor`，注册器无法创建；本模块不会重复调度 `@Scheduled` 方法。`Fengluo-TPAndTaskConfig` 启动类已启用 `@EnableScheduling`。未显式命名的任务 ID 含 Snowflake 序号，重启后会变化；需要稳定标识时请显式设置 `name`。
 
 ## 快速体验动态线程池
 
@@ -112,7 +108,7 @@ task:
 mvn -pl Fengluo-Observability-Starter -am install
 ```
 
-本地线程池管理本身不需要启动 MySQL、Redis 或 Nacos；宿主应用的其他组件可能需要这些服务。线程池实现位于 Fengluo_DynamicTP，Bean 自动配置由 Observability-Starter 提供；当前依赖链尚不是独立的纯 JDK Core。
+线程池的注册、查询与调参在进程内完成，不访问 MySQL 或 Redis。但当前 `DynamicPoolAutoConfiguration` 中的 `TpMetaDataReporter` Bean 依赖 Nacos 的 `NacosDiscoveryProperties`、`NacosServiceRegistry` 和 `NacosRegistration`，而 Starter 对 `spring-cloud-starter-alibaba-nacos-discovery` 是 `optional` 依赖。因此开启 `monitor.threadpool.dynamic.enabled=true` 的应用需要自行引入并启用 Nacos 服务发现，否则很可能在启动阶段失败（尚未做无 Nacos 环境的启动验证）。线程池实现位于 Fengluo-DynamicTP，Bean 自动配置由 Observability-Starter 提供；当前依赖链尚不是独立的纯 JDK Core。
 
 ### 2. 在 Spring Boot 应用中引入依赖
 
@@ -254,7 +250,7 @@ management:
 | `monitor.metrics.logging.log-cap` | `1500` | 总日志队列容量，另有同等总容量的分级队列；必须至少为 5 |
 | `monitor.metrics.logging.metrics-type` | `BASICEXPAND` | 当前仅这一枚举，装配固定使用 BasicExpandMetricsBinder |
 | `monitor.metrics.executor-refresh-interval` | `10s` | 线程池快照与发现间隔，至少 `1ms` |
-| `monitor.threadpool.dynamic.enabled` | `false` | 启用注解注册、调参和 PoolReporter 等线程池管理组件 |
+| `monitor.threadpool.dynamic.enabled` | `false` | 启用注解注册、调参和 PoolReporter 等线程池管理组件；当前同时会装配依赖 Nacos 的元数据上报器 |
 | `monitor.jvm.extras.enabled` | `true` | 原有 micrometer-jvm-extras 进程扩展指标 |
 | `monitor.exception.enabled` | `true` | 存在 MeterRegistry 的 Servlet 应用启用异常处理；切面另需 AOP 支持 |
 | `monitor.banner.enabled` | `true` | 启动时打印 classpath 中的 OB 横幅 |
@@ -269,16 +265,18 @@ OB 模块通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConf
 
 | 自动配置类（`com.guilu.config` 包） | 注册职责 | 条件与顺序 |
 | --- | --- | --- |
-| `DynamicPoolAutoConfiguration` | 线程池注册后处理器、PoolRegister、PoolInquirer、PoolUpdater、PoolReporter、PoolLifecycle 和更新监听器 | `monitor.threadpool.dynamic.enabled=true` |
+| `DynamicPoolAutoConfiguration` | 线程池注册后处理器、PoolRegister、PoolInquirer、PoolUpdater、PoolReporter、PoolLifecycle、更新监听器、TpConfigUpdater，以及依赖 Nacos 的 TpMetaDataReporter | `monitor.threadpool.dynamic.enabled=true` |
 | `MonitorMetricsAutoConfiguration` | JvmSupplementMetrics、GcMetricsBinder、MonitorMetricsProperties 及 Reporter → SPI 适配 | 在线程池配置之后加载；受总开关及分项开关控制 |
 | `ThreadPoolMetricsAutoConfiguration` | ThreadPoolMetricsBinder | 在 MonitorMetricsAutoConfiguration 之后；需要 ThreadPoolSnapshotSource，且总开关和 executor-enabled 开启 |
 | `LoggingMetricsAutoConfiguration` | BasicExpandMetricsBinder、ExpandAppender | 独立判断 monitor.metrics.logging.enabled；缺省匹配，不依赖 metrics 总开关 |
 | `JvmExtrasAutoConfiguration` | ProcessMemoryMetrics、ProcessThreadMetrics、缺失时的 JvmInfoMetrics | 在 Boot 的 JVM 配置之后加载，受 `monitor.jvm.extras.enabled` 控制 |
 | `GlobalExceptionAutoConfiguration` | GlobalExceptionHandler 和条件化的 GlobalExceptionAspect | 在 Registry 与 AOP 配置之后加载；需要 Servlet 环境及 MeterRegistry，切面另需 AOP 自动代理器且 `spring.aop.auto` 未关闭 |
 | `ObservabilityAutoConfiguration` | 启动横幅 ApplicationRunner | 受 `monitor.banner.enabled` 控制，从 classpath 读取资源 |
-| `TaskDispatchConfig` | TaskManager、Quartz `MFTaskRegister`、Spring `ScheduledTaskRegister` 与调度器上下文适配 | `task.dispatch.enabled` 总开关；`task.dispatch.type` 选择 `MFTASK`、`SPRINGSCHEDULED` 或两者；Quartz 自动配置优先 |
+| `TaskDispatchConfig` | `TaskManager`、`MfTaskRegister`、`ScheduledTaskRegister` | `task.dispatch.enabled` 总开关（缺省开启）；`task.dispatch.type` 选择 `MFTASK`、`SPRINGSCHEDULED` 或两者；在 Boot 的 Quartz 自动配置之后加载 |
 
 多数功能 Bean 使用 `@ConditionalOnMissingBean`，应用提供对应类型 Bean 时默认注册退让；日志配置中的 ExpandAppender Bean 没有该退让条件。线程池管理配置保留 `ThreadPoolUpdater`、`ThreadPoolInquirer`、`ThreadPoolReporter` 等既有 Bean 别名。
+
+`ClientConfiguration` 与 `InstanceConfiguration` 不在自动配置清单中，仅当宿主应用的组件扫描覆盖 `com.guilu` 包时才会生效（如 `UserApplication`、`TaskTpConfigApplication`）；其中 `TPUpdaterClient` 需要配置项 `server.servlet.context-path`，该项没有默认值。
 
 `ThreadRegisterConfiguration` 与 `MonitorMetricsConfiguration` 为已弃用的显式导入兼容入口，分别转交线程池和指标正式配置；它们不再出现在自动配置清单中。新接入直接使用 Starter 和配置开关即可。禁用 `spring.aop.auto` 后，符合条件的异常处理器仍可注册，但不创建默认异常切面。
 
@@ -333,7 +331,7 @@ pools.bindTo(registry);
 
 `log-cap` 默认 1500、最少为 5。总队列容量为 C，五个级别队列合计容量也为 C；每条快照同时进入总队列与对应级别队列。满时淘汰旧记录保留新记录，应用退出后记录不会保留。当前支持 Logback，未实现 Log4j2 Appender 接入。
 
-`total.offered` 记录直接 offer 成功次数，`total.evicted` 记录淘汰替换路径，不能将后者直接解释为新日志写入失败。日志 Binder 的 `close()` 目前为空；内存快照不提供集中存储、检索接口或异常堆栈。详细指标见[日志说明](Fengluo-Monitor/Fengluo-Monitor-SDK/doc/日志记录以及指标器.md)。
+`total.offered` 记录直接 offer 成功次数，`total.evicted` 记录淘汰替换路径，不能将后者直接解释为新日志写入失败。日志 Binder 的 `close()` 目前为空；内存快照不提供集中存储、检索接口或异常堆栈。详细指标见[日志说明](Fengluo-Monitor/Fengluo-Monitor-SDK/doc/日志记录以及指标器.md)-暂未上传。
 
 ## 构建与验证
 
@@ -343,12 +341,7 @@ mvn -pl Fengluo-Observability-Starter -am test
 mvn -pl Geteway,Fengluo-User -am compile
 ```
 
-本次 README 更新核对了 Maven 模块、自动配置清单、任务调度实现和关键配置；没有运行 Maven 构建或测试。当前执行环境没有 `mvn` 命令，TaskDispatch 最近的 Quartz 接线需要在配置好 JDK 17/Maven 的环境重新验证。
-
 此前工作区曾记录 Windows 下 OSHI/JNA 测试出现 `Invalid memory access`，以及 Monitor-Service 系统指标依赖原生初始化的问题；这属于历史验证结果，本次未复测。当前源码中的 `JvmSupplementMetrics`、`GcMetricsBinder` 包声明与 Starter 导入已对齐，旧记录中关于这两个类包名不一致的编译错误不再作为当前源码状态。
-
-建议后续执行上方的干净编译、测试及 `Geteway`/`Fengluo-User` 编译，并在可运行环境检查 Actuator 抓取、Quartz Job 注册/取消、`@Scheduled` 是否重复执行、关闭清理和外部基础设施联调。现阶段不把这些描述为已验收结果。
-
 ## 启动业务服务
 
 账号与网关服务需要另行准备环境：
@@ -357,17 +350,16 @@ mvn -pl Geteway,Fengluo-User -am compile
 2. 在 Nacos 中准备配置引用的共享配置，核对环境、命名空间和最终生效值。
 3. 准备用户、角色、菜单及关联表，初始化管理员和 `/maple/...` 权限，确认权限缓存已发布。
 4. 编译所需服务：`mvn -pl Geteway,Fengluo-User -am compile`。
-5. 在 IDE 中先运行 `com.guilu.UserApplication`，再运行 `com.guilu.GateWayApplication`。
 
-网关当前保留 `/maple/**` 前缀，但用户服务仓库内的 bootstrap 文件未显式设置 `context-path`。使用下列地址前，应在用户服务最终生效配置中设置以下内容，或确认 Nacos 已提供相同配置：
+**凭据与证书**：仓库内各 `bootstrap.yml` 带有本地开发用的数据库与消息队列示例口令（例如 `root`/`123456`），`Fengluo-Auth/auth-service/src/main/resources/application.yml` 中的 `ENCRYPT_KEY_STORE_PASSWORD` 也带有默认值。这些仅限本地开发，部署前必须通过环境变量或 Nacos 覆盖并轮换。JWT 证书库 `MapleFall.jks` 被 `.gitignore` 忽略（`*.jks`），需要自行生成，并通过 `ENCRYPT_KEY_STORE_LOCATION` 指定位置。
+
+网关当前保留 `/maple/**` 前缀
 
 ```yaml
 server:
   servlet:
     context-path: /maple
 ```
-
-若不设置前缀，直连登录路径为 `/user/login`；现有网关路由仍保留 `/maple`，需要另行对齐路由和权限路径后才能转发成功。
 
 | 入口 | 默认地址 |
 |---|---|
@@ -379,7 +371,6 @@ server:
 上述路径依赖用户服务配置的 `/maple` context-path；网关保留此前缀。地址和端口以实际配置为准。登录需要验证码，不能只提交用户名和密码。
 
 ## 当前限制与后续方向
-
 - DynamicTP 的线程池注册表仍使用 JVM 级静态状态；TaskDispatch 的任务映射则是 `TaskManager` 实例级内存状态。
 - Spring 接入和核心实现仍在同一模块，后续计划拆分 Core 与 Starter。
 - 已注册线程池会参与模块的关闭管理，外部共享线程池应明确生命周期所有权。
@@ -387,6 +378,8 @@ server:
 - 本地调参不代表跨实例同步；Nacos 下发、配置版本、实例应用结果与失败补偿待实现。
 - DynamicTP 自带自动配置清单仍引用 Starter 中的类，单独引入 DynamicTP 的装配边界需进一步梳理。
 - 异常指标使用异常消息作标签，存在标签基数增长风险；SDK 两份 MetricNames 也需要收敛维护。
-- Quartz 是当前 `MFTASK` 的执行引擎；中心化任务管理 API、集群协调/分片与 XXL-JOB 式控制台仍需建设。通知投递、集中监控和业务日志检索也尚未形成完整链路。
-
-当前 `.gitignore` 忽略 `doc/`、`test/` 与 SQL 文件，相关本地文档、测试源码和数据库脚本可能不包含在克隆结果中，也可能不出现在普通 `git diff` 中。上述链接面向完整本地工作区；发布前需确认纳入版本管理的范围。`history` 保留历史版本，目标设计与旧构建结论应结合当前源码重新核对。
+- Quartz 是当前 `MFTASK` 的执行引擎；中心化任务管理 API、集群协调/分片仍需建设。通知投递、集中监控和业务日志检索也尚未形成完整链路。
+- 鉴权只在网关完成：业务服务无二次校验，并无条件信任网关写入的 `user-info` 请求头；网关对免登录路径也不会清除客户端传入的该头。业务服务端口（如 10010）不应对外暴露，直连等同于可以伪造任意用户。
+- `Fengluo-TPAndTaskConfig` 当前配置为 `fl.auth.resource.enable: false`，其线程池与任务管理接口没有鉴权，不应暴露到不可信网络。
+- 网关鉴权过滤器通过阻塞式 `StringRedisTemplate` 访问 Redis，运行在响应式线程上；网关也会聚合所有服务实例元数据中上报的免登录路径。
+- 线程池快照经 Nacos 实例元数据上报，仅在应用就绪和配置更新后的定时刷新。

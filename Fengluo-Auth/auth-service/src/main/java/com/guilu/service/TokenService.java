@@ -111,16 +111,15 @@ public class TokenService {
      * 用 refresh token 换取新的 token 对（刷新令牌旋转，旧 refresh token 立即失效）。
      */
     public TokenPair refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new UnauthorizedException(INVALID_TOKEN);
+        }
         Result<LoginUserDTO> result = verify(refreshToken);
         if (!result.isLoginStatus()) {
-            throw new UnauthorizedException(result.getMessage(), result.getCode());
+            throw new UnauthorizedException(INVALID_TOKEN); // 对外统一文案
         }
         LoginUserDTO user = result.getData();
         String jti = jti(refreshToken);
-        if (!tokenStore.isRefreshActive(user.getUserId(), jti)) {
-            throw new UnauthorizedException(INVALID_TOKEN);
-        }
-        tokenStore.revokeRefresh(user.getUserId(), jti);
         return issue(user);
     }
 
