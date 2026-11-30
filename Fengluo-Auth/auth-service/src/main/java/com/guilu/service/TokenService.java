@@ -119,7 +119,9 @@ public class TokenService {
             throw new UnauthorizedException(INVALID_TOKEN); // 对外统一文案
         }
         LoginUserDTO user = result.getData();
-        String jti = jti(refreshToken);
+        if (!tokenStore.consumeRefresh(user.getUserId(), jti(refreshToken))) {
+            throw new UnauthorizedException(INVALID_TOKEN);
+        }
         return issue(user);
     }
 

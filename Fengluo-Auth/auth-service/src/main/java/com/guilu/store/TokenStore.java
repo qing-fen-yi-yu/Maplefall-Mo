@@ -57,4 +57,10 @@ public class TokenStore {
     private String refreshKey(Long userId, String jti) {
         return JWT_REDIS_KEY_PREFIX + userId + REFRESH + jti;
     }
+    public boolean consumeRefresh(Long userId, String jti) {
+        if (userId == null || jti == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(stringRedisTemplate.delete(refreshKey(userId, jti)));
+    }
 }
