@@ -3,6 +3,7 @@ package com.guilu.manager.Register;
 import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.enums.TaskStatus;
 import com.guilu.manager.TaskManager;
+import com.guilu.properties.SchedulerTaskProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -13,6 +14,7 @@ import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.support.ScheduledMethodRunnable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 
@@ -20,6 +22,7 @@ import java.util.concurrent.ScheduledFuture;
 @ConditionalOnBean(ScheduledAnnotationBeanPostProcessor.class)
 @RequiredArgsConstructor
 public class ScheduledTaskRegister extends AbstractTaskRegister {
+    private final List<SchedulerTaskProperties> schProp;
     private final TaskManager taskManager;
     private final ScheduledAnnotationBeanPostProcessor scheduledAnnotationBeanPostProcessor;
 
@@ -42,15 +45,15 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
             }
             Object target = smr.getTarget();
             Method method = smr.getMethod();
+            validMethodToRegis(method);
             ScheduledFuture<?> future = null;
             try {
                 future = (ScheduledFuture<?>) FUTURE_FIELD.get(st);
             } catch (IllegalAccessException e) {
                 log.error("Scheduled注册失败{}",e.getMessage(), e);
             }
-
             String taskId = createTaskId(target.getClass().getSimpleName(),method,null,null);
-            DispatchScheduledTask dst = new DispatchScheduledTask(taskId);
+            DispatchScheduledTask dst = new DispatchScheduledTask(taskId,getCancel(target,method));
             dst.setFuture(future);
             register(dst);
             log.info("Schedule任务执行完成");
@@ -62,5 +65,18 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
     public boolean register(com.guilu.domain.Task task) {
         task.setTaskStatus(TaskStatus.Started);
         return taskManager.toRegistry(task);
+    }
+    private boolean getCancel(Object target,Method method) {
+        if(schProp != null){
+            String clazz = target.getClass().getName();
+            String methodName = method.getName();
+            for (SchedulerTaskProperties schedulerTaskProperties : schProp) {
+                if(schedulerTaskProperties.getClazz().equals(clazz) && schedulerTaskProperties.getMethod().contains(methodName)){
+                    schProp.remove(schedulerTaskProperties);
+                    return schedulerTaskProperties.isCancel();
+                }
+            }
+        }
+        return true;
     }
 }

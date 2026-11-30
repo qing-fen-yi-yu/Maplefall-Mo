@@ -55,9 +55,6 @@ fl:
     vhost: /maplefall
     username: guilu
     password: 123
-  auth:
-    resource:
-      enable: false
 monitor:
   threadpool:
     dynamic:
@@ -73,3 +70,16 @@ task:
     type:
     - springscheduled
     - mftask
+    scheduler:
+      default: {thread-count: 5 }
+      slow: {thread-count: 2,misfire-threshold-ms: 120000 }
+    scheduled-ano:
+      - clazz: com.guilu.instance.InstanceManager
+        method: [scanInstance]
+        cancel: false
+      - clazz: com.guilu.Listener.TPConfigListener
+        method: [refreshInstanceAndSnapshot]
+        cancel: false
+#      - clazz:  testTaskProcessor.TestClass
+#        method: [test5 test3]
+#        cancel: true

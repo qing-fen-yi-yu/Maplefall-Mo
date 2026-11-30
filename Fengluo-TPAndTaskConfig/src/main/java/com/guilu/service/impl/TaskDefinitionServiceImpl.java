@@ -1,12 +1,17 @@
 package com.guilu.service.impl;
 
+import cn.hutool.core.convert.Convert;
 import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONException;
 import com.guilu.TaskLog.TaskExecutionLog;
 import com.guilu.annotation.MFTask;
 import com.guilu.domain.DispatchMFTask;
+import com.guilu.domain.Task;
 import com.guilu.domain.po.TaskDefinition;
 import com.guilu.domain.vo.TaskExecutionVo;
+import com.guilu.enums.TaskStatus;
 import com.guilu.enums.TaskType;
+import com.guilu.enums.TriggerType;
 import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.manager.TaskManager;
 import com.guilu.mapper.TaskDefinitionMapper;
@@ -20,10 +25,9 @@ import com.guilu.utils.JsonUtils;
 import com.guilu.utils.ObjectUtils;
 import com.guilu.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
-import org.quartz.JobDetail;
-import org.quartz.ScheduleBuilder;
-import org.quartz.Scheduler;
-import org.quartz.SchedulerException;
+import org.quartz.*;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
@@ -32,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.Serializable;
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -80,7 +85,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
     }
     @Override
     public Set<String> getWaitTask() {
-        return taskManager.getCancelTasks().keySet();
+        return taskManager.getWaitTask().stream().map(Task::getTaskId).collect(Collectors.toSet());
     }
 
     @Transactional
@@ -99,42 +104,75 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         String cronExpression = taskDefinition.getCronExpression();
         return ObjectUtils.isNotEmpty(taskType) && StringUtils.isNotBlank(cronExpression);
     }
-    private DispatchMFTask toDispatchMfTask(TaskDefinition taskDefinition){
-        TaskType taskType = taskDefinition.getTaskType();
-        if(taskType == null){
+    private DispatchMFTask toDispatchMfTask(TaskDefinition def) {
+        TaskType taskType = def.getTaskType();
+        if (taskType == null) {
             throw new TaskException("任务类型禁止为空");
         }
-        if(taskType == TaskType.BEAN){
-            return beanDispatchMfTask(taskDefinition);
-        }
-        return null;
+        return switch (taskType) {
+            case BEAN -> beanDispatchMfTask(def);
+        };
     }
-    private DispatchMFTask beanDispatchMfTask(TaskDefinition taskDefinition){
-        String handler = taskDefinition.getHandler();
-        int i = handler.indexOf('#');
-        String beanName = handler.substring(0,i+1);
-        String method = handler.substring(i+1);
-        String cronExpression = taskDefinition.getCronExpression();
-        String taskName = taskDefinition.getTaskName();
-        Object bean = applicationContext.getBean(beanName);
-        if(ObjectUtils.isEmpty(bean)){
-            throw new TaskException("无法获取执行Bean");
+
+    private DispatchMFTask beanDispatchMfTask(TaskDefinition def) {
+        String handler = def.getHandler();
+        int sep = handler == null ? -1 : handler.indexOf('#');
+        if (sep <= 0 || sep == handler.length() - 1) {
+            throw new TaskException("handler 格式应为 beanName#methodName");
         }
-        Method tarMethod = null;
-        for (Method method1 : bean.getClass().getMethods()) {
-            if(method1.getAnnotation(MFTask.class) != null){
-                if(method1.getName().equals(method)){
-                    tarMethod = method1;
-                    break;
+        String beanName = handler.substring(0, sep).trim();
+        String methodName = handler.substring(sep + 1).trim();
+
+        String cron = def.getCronExpression();
+        if (!CronExpression.isValidExpression(cron)) {
+            throw new TaskException("Cron 表达式不合法: " + cron);
+        }
+
+        Object bean;
+        try {
+            bean = applicationContext.getBean(beanName);
+        } catch (NoSuchBeanDefinitionException e) {
+            throw new TaskException("无法获取执行Bean: " + beanName, e);
+        }
+
+        // 代理对象上拿不到方法注解，回到目标类上查找
+        Method target = null;
+        for (Method m : AopUtils.getTargetClass(bean).getMethods()) {
+            if (m.getName().equals(methodName) && m.isAnnotationPresent(MFTask.class)) {
+                if (target != null) {
+                    throw new TaskException("存在多个同名的 @MFTask 方法: " + methodName);
                 }
+                target = m;
             }
         }
-        if(tarMethod == null){
-            throw new TaskException("不存在该执行方法");
+        if (target == null) {
+            throw new TaskException("不存在该执行方法（需为 public 且标注 @MFTask）: " + handler);
         }
-        String paramsJson = taskDefinition.getParamsJson();
-        Object[] args = JsonUtils.parseArray(paramsJson).toArray();
-        return new DispatchMFTask(beanName, tarMethod, taskName, args, cronExpression, applicationContext);
+
+        // 用库里的主键做 taskId，runTask / removeById 才能用同一个 key 找到它
+        DispatchMFTask task = new DispatchMFTask(
+                beanName, target, String.valueOf(def.getId()),
+                parseArgs(def.getParamsJson(), target), cron, applicationContext);
+        task.setTriggerType(TriggerType.CRON);
+        return task;
+    }
+
+    private Object[] parseArgs(String paramsJson, Method method) {
+        Class<?>[] types = method.getParameterTypes();
+        JSONArray array;
+        try {
+            array = StringUtils.isBlank(paramsJson) ? new JSONArray() : JsonUtils.parseArray(paramsJson);
+        } catch (JSONException e) {
+            throw new TaskException("任务参数不是合法的 JSON 数组", e);
+        }
+        if (array.size() != types.length) {
+            throw new TaskException("任务参数个数不匹配: 方法需要 " + types.length + " 个, 实际 " + array.size() + " 个");
+        }
+        Object[] args = new Object[types.length];
+        for (int i = 0; i < types.length; i++) {
+            args[i] = Convert.convert(types[i], array.get(i));
+        }
+        return args;
     }
     private void runTask(DispatchMFTask mfTask){
         try {
@@ -143,12 +181,11 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
                 if(scheduler != null){
                     scheduler.start();
                 } else {
-                    Scheduler schedulerByCron =
-                            MfTaskUtils.getSchedulerByCron(mfTask.getCron(),
-                                    MfTaskUtils.getJobDetail(mfTask,
-                                            Map.of(DataKey.MFTASK,mfTask)
-                                    ));
-                    schedulerByCron.start();
+                    Scheduler s = MfTaskUtils.getSchedulerByCron(mfTask.getCron(),
+                            MfTaskUtils.getJobDetail(mfTask, Map.of(DataKey.MFTASK, mfTask)));
+                    mfTask.setQuartzSchedule(s, new JobKey(mfTask.getTaskId(), mfTask.getGroup()));
+                    mfTask.setTaskStatus(TaskStatus.Started);
+                    s.start();
                 }
             }
         } catch (SchedulerException e) {

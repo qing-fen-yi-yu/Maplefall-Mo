@@ -1,13 +1,16 @@
 package com.guilu.manager.Register;
 
 import cn.hutool.core.lang.generator.SnowflakeGenerator;
+import com.guilu.annotation.MFTask;
 import com.guilu.domain.Task;
+import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.manager.TaskManager;
 import com.guilu.utils.ObjectUtils;
 import com.guilu.utils.StringUtils;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.scheduling.annotation.Scheduled;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -57,5 +60,10 @@ public abstract class AbstractTaskRegister {
             }
         }
         return methodList.toArray(new Method[0]);
+    }
+    protected void validMethodToRegis(Method method){
+        if(method.getAnnotation(MFTask.class) != null && method.getAnnotation(Scheduled.class) != null){
+            throw new TaskException("严禁同时注册双任务");
+        }
     }
 }

@@ -115,12 +115,6 @@
       "defaultValue": false
     },
     {
-      "name": "task.dispatch.seed",
-      "type": "java.util.concurrent.atomic.AtomicLong",
-      "description": "任务Id种子参数",
-      "defaultValue": null
-    },
-    {
       "name": "task.dispatch.enabled",
       "type": "java.lang.Boolean",
       "description": "是否启用任务注册与调度。",
@@ -131,6 +125,14 @@
       "type": "java.util.List<com.guilu.enums.TaskDispatchType>",
       "description": "启用的任务注册方式，可配置 MFTASK、SPRINGSCHEDULED 或两者。",
       "defaultValue": ["MFTASK"]
+    },{
+      "name":"task.dispatch.scheduler",
+      "type": "java.util.Map<java.lang.String, com.guilu.manager.MfSchedulerManager.SchedulerSpec>",
+      "description": "调度器配置"
+    },{
+      "name": "task.dispatch.scheduledAno",
+      "type": "java.util.List<com.guilu.properties.SchedulerTaskProperties>",
+      "description": "如果为同一个方法配置多个则优先以匹配该方法的第一个配置为准"
     }
   ]
 }

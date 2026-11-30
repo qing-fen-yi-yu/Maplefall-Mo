@@ -34,8 +34,10 @@ public class PoolUpdater extends PoolManager {
     }
     //卸载线程池bean
     private void removeBean(String name) {
-        if(beanFactory.containsBean(name)){
+        if (beanFactory.containsBeanDefinition(name)) {
             beanFactory.removeBeanDefinition(name);
+        } else if (beanFactory.containsSingleton(name)) {
+            beanFactory.destroySingleton(name);
         }
     }
     /**

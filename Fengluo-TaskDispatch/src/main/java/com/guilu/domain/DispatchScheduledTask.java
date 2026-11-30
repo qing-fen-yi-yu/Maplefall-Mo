@@ -1,5 +1,6 @@
 package com.guilu.domain;
 
+import com.guilu.exception.BusinessException.TaskException;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.Setter;
@@ -11,16 +12,23 @@ import java.util.concurrent.ScheduledFuture;
 @Getter
 @EqualsAndHashCode(callSuper = true)
 public class DispatchScheduledTask extends Task{
+    // 能否被取消
+    private final Boolean cancel;
     @Setter
     @Nullable
     private volatile ScheduledFuture<?> future;
 
-    public DispatchScheduledTask(String taskId) {
+    public DispatchScheduledTask(String taskId,Boolean isCancel) {
         super(taskId);
+        this.cancel = isCancel;
     }
 
     public boolean cancel() {
-        ScheduledFuture<?> scheduledFuture = future;
-        return scheduledFuture == null || scheduledFuture.cancel(false);
+        if(cancel){
+            ScheduledFuture<?> scheduledFuture = future;
+            return scheduledFuture == null || scheduledFuture.cancel(false);
+        } else {
+            throw new TaskException("该任务无法被取消");
+        }
     }
 }

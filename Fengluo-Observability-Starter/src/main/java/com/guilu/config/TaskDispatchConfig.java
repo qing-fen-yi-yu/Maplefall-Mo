@@ -1,14 +1,12 @@
 package com.guilu.config;
 
-import com.guilu.DynamicThreadPool.DynamicPool;
-import com.guilu.annotation.DynamicThreadPool;
+import com.guilu.manager.MfSchedulerManager;
 import com.guilu.manager.Register.MfTaskRegister;
 import com.guilu.manager.Register.ScheduledTaskRegister;
 import com.guilu.manager.TaskManager;
 import com.guilu.properties.TaskDispatchProperties;
 import com.guilu.properties.TaskDispatchTypeCondition;
 import org.quartz.Scheduler;
-import org.quartz.impl.StdSchedulerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,8 +18,7 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ConcurrentHashMap;
 
 @AutoConfiguration(after = QuartzAutoConfiguration.class)
 @EnableConfigurationProperties(TaskDispatchProperties.class)
@@ -38,15 +35,16 @@ public class TaskDispatchConfig {
     public MfTaskRegister mfTaskRegister(ApplicationContext applicationContext, TaskManager taskManager) {
         return new MfTaskRegister(taskManager,applicationContext);
     }
-
     @Bean
     @Conditional(TaskDispatchTypeCondition.SpringScheduled.class)
-    public ScheduledTaskRegister scheduledTaskRegister(ScheduledAnnotationBeanPostProcessor annotationBeanPostProcessor,TaskManager taskManager) {
-        return new ScheduledTaskRegister(taskManager,annotationBeanPostProcessor);
+    public ScheduledTaskRegister scheduledTaskRegister(
+            ScheduledAnnotationBeanPostProcessor annotationBeanPostProcessor,
+            TaskManager taskManager,
+            TaskDispatchProperties holder) {
+        return new ScheduledTaskRegister(holder.getScheduledAno(), taskManager, annotationBeanPostProcessor);
     }
-//    @Bean("mfTaskPool")
-//    @DynamicThreadPool
-//    public ExecutorService taskDynamicPool(){
-//        return Executors.newFixedThreadPool(10);
-//    }
+    @Bean(destroyMethod = "shutdownAll",initMethod = "startAll")
+    public MfSchedulerManager mfSchedulerManager(TaskDispatchProperties taskDispatchProperties){
+        return new MfSchedulerManager(new ConcurrentHashMap<>(taskDispatchProperties.getScheduler()));
+    }
 }

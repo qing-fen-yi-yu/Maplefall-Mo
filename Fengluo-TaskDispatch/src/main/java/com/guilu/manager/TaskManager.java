@@ -4,9 +4,11 @@ import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.Task;
 import lombok.extern.slf4j.Slf4j;
+import org.quartz.SchedulerException;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Slf4j
 public class TaskManager {
@@ -29,7 +31,7 @@ public class TaskManager {
         return scheduleTasks.get(name);
     }
     public Map<String, Task> getCancelTasks() {
-        return  Collections.unmodifiableMap(cancelTasks);
+        return Collections.unmodifiableMap(cancelTasks);
     }
     public Task getCancelTask(String taskId){
         return cancelTasks.get(taskId);
@@ -95,5 +97,14 @@ public class TaskManager {
         if (task == null) return false;
         task.run();
         return true;
+    }
+    public Set<DispatchMFTask> getWaitTask(){
+        return getMfTasks().values().stream().filter((task) ->{
+            try {
+                return task.getScheduler() == null || !task.getScheduler().isStarted();
+            } catch (SchedulerException e) {
+                throw new RuntimeException(e);
+            }
+        }).collect(Collectors.toSet());
     }
 }

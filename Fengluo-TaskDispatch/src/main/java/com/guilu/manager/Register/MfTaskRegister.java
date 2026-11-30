@@ -41,9 +41,10 @@ public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProc
         for(Method method : methods){
             MFTask annotation = method.getAnnotation(MFTask.class);
             if(!ObjectUtils.isEmpty(annotation)){
+                validMethodToRegis(method);
                 Parameter[] parameters = method.getParameters();
                 String taskId = createTaskId(beanName, method,annotation.name(),annotation.value());
-                DispatchMFTask dispatchMFTask = new DispatchMFTask(bean.getClass().getSimpleName(),method,taskId,parameters,annotation.cron(),applicationContext);
+                DispatchMFTask dispatchMFTask = new DispatchMFTask(beanName,method,taskId,parameters,annotation.cron(),applicationContext);
 
                 if(annotation.startup() && !StringUtils.isBlank(annotation.cron())){
                     // 需要进行立即启动的任务
