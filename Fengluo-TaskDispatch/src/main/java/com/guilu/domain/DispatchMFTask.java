@@ -25,8 +25,6 @@ public class DispatchMFTask extends Task implements Runnable {
     @Getter
     private final String beanName;
     @Getter
-    private final Method method;
-    @Getter
     private final Object[] args;
 
     @Nullable
@@ -49,9 +47,8 @@ public class DispatchMFTask extends Task implements Runnable {
 
     public DispatchMFTask(String beanName, Method method, String taskId,
                           Object[] args,String cron, ApplicationContext applicationContext) {
-        super(taskId);
+        super(taskId,method);
         this.beanName = beanName;
-        this.method = method;
         this.args = args == null ? new Object[0] : args.clone();
         this.applicationContext = applicationContext;
         this.jobKey = new JobKey(getTaskId());
@@ -73,16 +70,16 @@ public class DispatchMFTask extends Task implements Runnable {
                 }
                 throw new TaskException("执行类Bean不存在");
             }
-            Method invocable = AopUtils.selectInvocableMethod(method, bean.getClass());
+            Method invocable = AopUtils.selectInvocableMethod(getMethod(), bean.getClass());
             ReflectionUtils.makeAccessible(invocable);
             invocable.invoke(bean, args.clone());
         } catch (InvocationTargetException e) {
             log.error("任务执行业务异常 taskId={}, target={}#{}",
-                    getTaskId(), method.getDeclaringClass().getSimpleName(), method.getName(),
+                    getTaskId(), getMethod().getDeclaringClass().getSimpleName(), getMethod().getName(),
                     e.getTargetException());
         } catch (Exception e) {
             log.error("任务调度异常 taskId={}, target={}#{}",
-                    getTaskId(), method.getDeclaringClass().getSimpleName(), method.getName(), e);
+                    getTaskId(), getMethod().getDeclaringClass().getSimpleName(), getMethod().getName(), e);
         }
     }
 

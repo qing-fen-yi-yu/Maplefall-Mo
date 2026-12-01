@@ -1,9 +1,17 @@
 package com.guilu.controller.Task;
 
 
-import org.springframework.web.bind.annotation.RequestMapping;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.guilu.TaskLog.TaskExecutionLog;
+import com.guilu.domain.Result;
+import com.guilu.domain.dto.query.TaskExecutionQueryDto;
+import com.guilu.domain.po.TaskExecution;
+import com.guilu.service.ITaskExecutionService;
+import io.swagger.annotations.ApiOperation;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
 
-import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
 
 /**
  * <p>
@@ -15,6 +23,23 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/taskExecution")
+@RequiredArgsConstructor
 public class TaskExecutionController {
-
+    private final TaskExecutionLog taskExecutionLog;
+    private final ITaskExecutionService taskExecutionService;
+    @GetMapping("getRecentlyRecord")
+    @ApiOperation("获取最近的5分钟内的任务执行记录")
+    public Result<List<TaskExecution>> getRecentlyRecord(){
+        return Result.success(taskExecutionService.getRecentTaskExecRecord(taskExecutionLog.getRecord()));
+    }
+    @GetMapping("/getRecordBy/{id}")
+    @ApiOperation("根据id获取任务执行信息")
+    public Result<TaskExecution> getRecordBy(@PathVariable String id){
+        return Result.success(taskExecutionService.getById(id));
+    }
+    @PostMapping("getRecord/page")
+    @ApiOperation("分页获取运行时间以上的任务")
+    public Result<Page<TaskExecution>> pageQueryTaskExecution(@RequestBody TaskExecutionQueryDto queryDto){
+        return Result.success(taskExecutionService.pageQueryExecution(queryDto));
+    }
 }

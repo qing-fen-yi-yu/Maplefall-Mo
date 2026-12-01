@@ -2,6 +2,7 @@ package com.guilu.TaskLog;
 
 import com.guilu.Event.TaskExecutionEvent;
 import com.guilu.domain.DispatchMFTask;
+import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.po.TaskExecution;
 import com.guilu.domain.vo.TaskExecutionLogRecord;
 import com.guilu.domain.vo.TaskExecutionVo;
@@ -15,6 +16,7 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
@@ -30,15 +32,53 @@ public class TaskExecutionLog extends MftaskJob {
     private InstanceManager instanceManager;
     @Resource
     private ITaskExecutionService executionService;
-    private static final Map<String, TaskExecutionLogRecord> record = new ConcurrentHashMap<>();
+    private static final Map<String, TaskExecutionLogRecord> record = new ConcurrentHashMap<>(200);
 
 
     @EventListener(TaskExecutionEvent.class)
     public void toWriteExecutionLog(TaskExecutionEvent event) {
-        if (!(event.getTask() instanceof DispatchMFTask task)) {
+        TaskExecutionLogRecord taskRecord = null;
+        if (event.getTask() instanceof DispatchMFTask mfTask) {
+            taskRecord = recordMfTask(event);
+        } else if(event.getTask() instanceof ScheduledTask scheduledTask){
+            taskRecord = recordScheduledTask(event);
+        } else {
             return;
         }
 
+        if(record.size() >= 200){
+            clearOldRecord();
+        }
+        TaskExecution taskExecution = taskRecord.getTaskExecution();
+        String taskId = taskExecution.getTaskId();
+        record.put(taskId,
+                new TaskExecutionLogRecord(System.currentTimeMillis(), taskRecord.getTaskExecution()));
+
+        try {
+            executionService.save(taskExecution);
+        } catch (Exception e) {
+            log.error("保存任务执行日志失败, taskId={}",taskId, e);
+        }
+    }
+    private TaskExecutionLogRecord recordMfTask(TaskExecutionEvent event){
+        DispatchMFTask task = (DispatchMFTask) event.getTask();
+        TaskExecution taskExecution = commonTaskExecution(event);
+        taskExecution.setTriggerType(task.getTriggerType().getHandlerType());
+        taskExecution.setTaskId(task.getTaskId());
+        taskExecution.setGroupId(task.getGroup());
+
+        return new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution);
+    }
+    private TaskExecutionLogRecord recordScheduledTask(TaskExecutionEvent event){
+        DispatchScheduledTask task = (DispatchScheduledTask) event.getTask();
+
+        TaskExecution taskExecution = commonTaskExecution(event);
+        taskExecution.setTriggerType("spring scheduled");
+        taskExecution.setGroupId("");
+
+        return new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution);
+    }
+    private TaskExecution commonTaskExecution(TaskExecutionEvent event){
         LocalDateTime end = event.getEnd();
         LocalDateTime start = event.getStart();
         Throwable throwable = event.getThrowable();
@@ -48,7 +88,6 @@ public class TaskExecutionLog extends MftaskJob {
         long durationMs = Duration.between(start, end).toMillis();
         Object handler = event.getHandler();
         Method method = event.getMethod();
-
         TaskExecution taskExecution = TaskExecution.builder()
                 .startTime(start)
                 .endTime(end)
@@ -57,24 +96,12 @@ public class TaskExecutionLog extends MftaskJob {
                 .serviceName(curService)
                 .instanceId(curInstanceId)
                 .status(getStatus(throwable))
-                .triggerType(task.getTriggerType().getHandlerType())
-                .taskId(task.getTaskId())
-                .groupId(task.getGroup())
                 .durationRes(invokeRes != null ? JsonUtils.parse(invokeRes).toJSONString(0) : "")
                 .build();
-
         setThrowable(taskExecution, throwable);
 
-        record.put(task.getTaskId(),
-                new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution));
-
-        try {
-            executionService.save(taskExecution);
-        } catch (Exception e) {
-            log.error("保存任务执行日志失败, taskId={}", task.getTaskId(), e);
-        }
+        return taskExecution;
     }
-
     private static TaskExecutionStatus getStatus(Throwable throwable){
         if(throwable == null){
             return TaskExecutionStatus.SUCCESS;
@@ -139,5 +166,8 @@ public class TaskExecutionLog extends MftaskJob {
                 record.remove(taskId, rec);
             }
         });
+    }
+    public Map<String, TaskExecutionLogRecord> getRecord(){
+        return  record;
     }
 }

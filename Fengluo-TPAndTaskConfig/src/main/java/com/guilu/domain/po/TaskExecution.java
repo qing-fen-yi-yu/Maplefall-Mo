@@ -109,12 +109,6 @@ public class TaskExecution implements Serializable {
     private Integer retryCount;
 
     /**
-     * 请求ID
-     */
-    @TableField("request_id")
-    private String requestId;
-
-    /**
      * 链路追踪ID
      */
     @TableField("trace_id")
@@ -132,11 +126,6 @@ public class TaskExecution implements Serializable {
     @TableField("error_message")
     private String errorMessage;
 
-    /**
-     * 结果摘要
-     */
-    @TableField("result_summary")
-    private String resultSummary;
 
     /**
      * 创建时间

@@ -6,8 +6,10 @@ import cn.hutool.json.JSONException;
 import com.guilu.TaskLog.TaskExecutionLog;
 import com.guilu.annotation.MFTask;
 import com.guilu.domain.DispatchMFTask;
+import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.Task;
 import com.guilu.domain.po.TaskDefinition;
+import com.guilu.domain.vo.SpringScheduledTaskDfiVo;
 import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.enums.TaskStatus;
 import com.guilu.enums.TaskType;
@@ -88,6 +90,19 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         return taskManager.getWaitTask().stream().map(Task::getTaskId).collect(Collectors.toSet());
     }
 
+    @Override
+    public List<SpringScheduledTaskDfiVo> getScheduledScanTask() {
+        Collection<DispatchScheduledTask> values = taskManager.getScheduleTasks().values();
+        List<SpringScheduledTaskDfiVo> taskDfiVos = new ArrayList<>(values.size());
+        for(DispatchScheduledTask task : values){
+            SpringScheduledTaskDfiVo springScheduledTaskDfiVo = new SpringScheduledTaskDfiVo();
+            springScheduledTaskDfiVo.setScheduledTaskName(task.getTaskId());
+            springScheduledTaskDfiVo.setCancel(task.getCancel());
+            taskDfiVos.add(springScheduledTaskDfiVo);
+        }
+        return taskDfiVos;
+    }
+
     @Transactional
     @Override
     public boolean removeById(Serializable id) {
@@ -118,7 +133,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         String handler = def.getHandler();
         int sep = handler == null ? -1 : handler.indexOf('#');
         if (sep <= 0 || sep == handler.length() - 1) {
-            throw new TaskException("handler 格式应为 beanName#methodName");
+            throw new TaskException("The handler format must be BeanName'#'Method");
         }
         String beanName = handler.substring(0, sep).trim();
         String methodName = handler.substring(sep + 1).trim();
@@ -146,7 +161,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
             }
         }
         if (target == null) {
-            throw new TaskException("不存在该执行方法（需为 public 且标注 @MFTask）: " + handler);
+            throw new TaskException("不存在该执行方法: " + handler);
         }
 
         // 用库里的主键做 taskId，runTask / removeById 才能用同一个 key 找到它

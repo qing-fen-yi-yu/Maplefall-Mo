@@ -6,6 +6,7 @@ import com.guilu.manager.TaskManager;
 import com.guilu.properties.SchedulerTaskProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -43,7 +44,7 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
             if (!(st.getTask().getRunnable() instanceof ScheduledMethodRunnable smr)) {
                 continue;
             }
-            Object target = smr.getTarget();
+            Class<?> targetClass = AopProxyUtils.ultimateTargetClass(smr.getTarget());
             Method method = smr.getMethod();
             validMethodToRegis(method);
             ScheduledFuture<?> future = null;
@@ -52,8 +53,8 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
             } catch (IllegalAccessException e) {
                 log.error("Scheduled注册失败{}",e.getMessage(), e);
             }
-            String taskId = createTaskId(target.getClass().getSimpleName(),method,null,null);
-            DispatchScheduledTask dst = new DispatchScheduledTask(taskId,getCancel(target,method));
+            String taskId = createTaskId(targetClass.getSimpleName(),method,null,null);
+            DispatchScheduledTask dst = new DispatchScheduledTask(taskId,getCancel(targetClass,method),method,targetClass);
             dst.setFuture(future);
             register(dst);
             log.info("Schedule任务执行完成");
@@ -66,9 +67,9 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
         task.setTaskStatus(TaskStatus.Started);
         return taskManager.toRegistry(task);
     }
-    private boolean getCancel(Object target,Method method) {
+    private boolean getCancel(Class<?> target,Method method) {
         if(schProp != null){
-            String clazz = target.getClass().getName();
+            String clazz = target.getName();
             String methodName = method.getName();
             for (SchedulerTaskProperties schedulerTaskProperties : schProp) {
                 if(schedulerTaskProperties.getClazz().equals(clazz) && schedulerTaskProperties.getMethod().contains(methodName)){

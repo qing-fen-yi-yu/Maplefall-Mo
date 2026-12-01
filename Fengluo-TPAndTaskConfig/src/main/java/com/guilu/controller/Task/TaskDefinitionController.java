@@ -3,6 +3,7 @@ package com.guilu.controller.Task;
 
 import com.guilu.domain.Result;
 import com.guilu.domain.po.TaskDefinition;
+import com.guilu.domain.vo.SpringScheduledTaskDfiVo;
 import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.service.ITaskDefinitionService;
 import io.swagger.annotations.ApiOperation;
@@ -52,5 +53,10 @@ public class TaskDefinitionController {
     @PostMapping("/get/wait/task")
     public Result<Set<String>> getWaitTask(){
         return Result.success(taskDefinitionService.getWaitTask());
+    }
+    @GetMapping("/get/shceduled/task")
+    @ApiOperation("获取spring调度任务")
+    public Result<List<SpringScheduledTaskDfiVo>> getScheduledScanTasks(){
+        return Result.success(taskDefinitionService.getScheduledScanTask());
     }
 }

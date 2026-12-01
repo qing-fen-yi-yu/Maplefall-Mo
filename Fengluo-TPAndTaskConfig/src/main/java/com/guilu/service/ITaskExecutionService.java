@@ -1,7 +1,13 @@
 package com.guilu.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.guilu.domain.dto.query.TaskExecutionQueryDto;
 import com.guilu.domain.po.TaskExecution;
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.guilu.domain.vo.TaskExecutionLogRecord;
+
+import java.util.List;
+import java.util.Map;
 
 /**
  * <p>
@@ -13,4 +19,7 @@ import com.baomidou.mybatisplus.extension.service.IService;
  */
 public interface ITaskExecutionService extends IService<TaskExecution> {
 
+    List<TaskExecution> getRecentTaskExecRecord(Map<String, TaskExecutionLogRecord> recordMap);
+
+    Page<TaskExecution> pageQueryExecution(TaskExecutionQueryDto queryDto);
 }
