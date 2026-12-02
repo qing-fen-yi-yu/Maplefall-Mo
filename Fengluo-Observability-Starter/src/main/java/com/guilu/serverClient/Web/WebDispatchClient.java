@@ -1,4 +1,4 @@
-package com.guilu.client.Web;
+package com.guilu.serverClient.Web;
 
 import com.guilu.Constants.ClientConstant;
 import com.guilu.annotation.DynamicThreadPool;
@@ -9,10 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClient;
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Semaphore;
+import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 //Ob端请求调度器
@@ -25,8 +22,18 @@ public class WebDispatchClient {
     @DynamicThreadPool("webDispatchExecutor")
     private final ExecutorService dispatchPool = Executors.newFixedThreadPool(10);
 
-    public List<CompletableFuture<WebClientResultInfo>> updateDispatch(List<ServiceInstance> instances, Object config, String header, String uri) {
-        log.info("调度请求, instances={} header={}, uri={}",
+
+    /**
+     * post请求调度方法
+     * @param instances 实例
+     * @param config 传入的实体
+     * @param header 校验请求头-请求头中传入对应的信息
+     * @param uri 后缀路径
+     */
+    public List<CompletableFuture<WebClientResultInfo>> postDispatch(List<ServiceInstance> instances,
+                                                                     Object config, String header,
+                                                                     String uri) {
+        log.trace("调度请求, instances={} header={}, uri={}",
                 instances, header, uri);
         if (instances == null || instances.isEmpty()) {
             return List.of();
@@ -72,5 +79,18 @@ public class WebDispatchClient {
                     }
                 }, dispatchPool))
                 .toList();
+    }
+    public boolean validResult(List<CompletableFuture<WebClientResultInfo>> completableFutureList){
+        try {
+            for(CompletableFuture<WebClientResultInfo> future:completableFutureList){
+                WebClientResultInfo webClientResultInfo = future.get();
+                if(!webClientResultInfo.isSuccess()){
+                    log.error("请求操作失败{}result:{}", webClientResultInfo.getErrorMsg(), webClientResultInfo.getResult());
+                }
+            }
+        } catch (ExecutionException | InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+        return true;
     }
 }

@@ -2,9 +2,15 @@ package com.guilu.config;
 
 import com.guilu.DynamicTPConfig.TpConfigUpdater;
 import com.guilu.Manager.updater.PoolUpdater;
-import com.guilu.client.TPUpdaterClient;
-import com.guilu.client.Web.WebDispatchClient;
+import com.guilu.TaskConfig.TaskService;
+import com.guilu.serverClient.RequestPoint.PointInterceptor;
+import com.guilu.serverClient.RequestPoint.PoolClientRequestPoint;
+import com.guilu.serverClient.RequestPoint.TaskClientRequestPoint;
+import com.guilu.serverClient.client.TaskClient;
+import com.guilu.serverClient.client.TPUpdaterClient;
+import com.guilu.serverClient.Web.WebDispatchClient;
 import com.guilu.instance.InstanceManager;
+import com.guilu.manager.TaskManager;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -20,12 +26,6 @@ import java.util.concurrent.Semaphore;
 
 @Configuration
 public class ClientConfiguration {
-    @Bean("TPUpdaterClient")
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(prefix="monitor.threadpool.dynamic", name="enabled", havingValue="true")
-    public TPUpdaterClient tpUpdaterClient(InstanceManager instanceManager, WebDispatchClient webDispatchClient, @Value("${server.servlet.context-path}") String prefix) {
-        return new TPUpdaterClient(instanceManager, webDispatchClient, prefix);
-    }
     @Bean
     public WebClient webClient(WebClient.Builder builder) {
         return builder
@@ -38,7 +38,38 @@ public class ClientConfiguration {
         return new WebDispatchClient(webClient, new Semaphore(semaphoreSize));
     }
     @Bean
-    public TpConfigUpdater tpConfigUpdater(ApplicationEventPublisher publisher, PoolUpdater poolUpdater) {
-        return new TpConfigUpdater(publisher, poolUpdater);
+    public PointInterceptor pointInterceptor(InstanceManager instanceManager) {
+        return new PointInterceptor(instanceManager);
+    }
+    @ConditionalOnProperty(prefix="monitor.threadpool.dynamic", name="enabled", havingValue="true")
+    @Configuration
+    public static class PoolClientAndPoint{
+        @Bean("TPUpdaterClient")
+        @ConditionalOnMissingBean
+        public TPUpdaterClient tpUpdaterClient(InstanceManager instanceManager, WebDispatchClient webDispatchClient, @Value("${server.servlet.context-path}") String prefix) {
+            return new TPUpdaterClient(instanceManager, webDispatchClient, prefix);
+        }
+        @Bean
+        public TpConfigUpdater tpConfigUpdater(ApplicationEventPublisher publisher, PoolUpdater poolUpdater) {
+            return new TpConfigUpdater(publisher, poolUpdater);
+        }
+        @Bean
+        public PoolClientRequestPoint poolClientRequestPoint(TpConfigUpdater updater){
+            return new PoolClientRequestPoint(updater);
+        }
+    }
+
+    @ConditionalOnProperty(prefix = "task.dispatch", name = "enabled", havingValue = "true", matchIfMissing = true)
+    @Configuration
+    public static class TaskClientAndPoint{
+        @Bean
+        public TaskClient taskClient(InstanceManager instanceManager, WebDispatchClient webDispatchClient
+                ,@Value("${server.servlet.context-path}") String prefix,TaskManager taskManager) {
+            return new TaskClient(instanceManager,webDispatchClient,prefix,taskManager);
+        }
+        @Bean
+        public TaskClientRequestPoint taskClientRequestPoint(TaskService taskService){
+            return new TaskClientRequestPoint(taskService);
+        }
     }
 }

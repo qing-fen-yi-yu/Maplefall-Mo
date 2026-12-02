@@ -5,7 +5,7 @@ import com.guilu.Constants.TPConstant;
 import com.guilu.Event.TPConfigUpdaterEvent;
 import com.guilu.Event.TPCreateEvent;
 import com.guilu.Manager.updater.TPUpdater;
-import com.guilu.client.TPUpdaterClient;
+import com.guilu.serverClient.client.TPUpdaterClient;
 import com.guilu.domain.dto.TPConfigPageQueryDto;
 import com.guilu.domain.po.ThreadPool.PoolCreateConfig;
 import com.guilu.domain.po.ThreadPool.PoolUpdateConfig;

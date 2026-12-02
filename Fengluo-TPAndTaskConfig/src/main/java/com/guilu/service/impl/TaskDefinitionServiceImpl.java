@@ -3,22 +3,18 @@ package com.guilu.service.impl;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONException;
-import com.guilu.TaskLog.TaskExecutionLog;
 import com.guilu.annotation.MFTask;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.DispatchScheduledTask;
-import com.guilu.domain.Task;
 import com.guilu.domain.po.TaskDefinition;
 import com.guilu.domain.vo.SpringScheduledTaskDfiVo;
 import com.guilu.domain.vo.TaskExecutionVo;
-import com.guilu.enums.TaskStatus;
+import com.guilu.enums.TaskExecutionStatus;
 import com.guilu.enums.TaskType;
 import com.guilu.enums.TriggerType;
 import com.guilu.exception.BusinessException.TaskException;
-import com.guilu.manager.TaskManager;
 import com.guilu.mapper.TaskDefinitionMapper;
-import com.guilu.quartz.MfTaskUtils;
-import com.guilu.quartz.constants.DataKey;
+import com.guilu.serverClient.client.TaskClient;
 import com.guilu.service.ITaskDefinitionService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.guilu.service.ITaskGroupRelationService;
@@ -30,15 +26,12 @@ import lombok.RequiredArgsConstructor;
 import org.quartz.*;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.io.Serializable;
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * <p>
@@ -53,16 +46,15 @@ import java.util.stream.Collectors;
 public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper, TaskDefinition> implements ITaskDefinitionService {
     private final ITaskGroupRelationService relationService;
     private final ITaskGroupService taskGroupService;
-    private final TaskManager taskManager;
     private final ApplicationContext applicationContext;
-    private final TaskExecutionLog taskExecutionLog;
+    private final TaskClient taskClient;
 
     @Override
     public void addTaskDefinition(TaskDefinition taskDefinition) {
         if(validTaskDefinitionData(taskDefinition)) {
             super.save(taskDefinition);
             DispatchMFTask dispatchMfTask = toDispatchMfTask(taskDefinition);
-            boolean registry = taskManager.toRegistry(dispatchMfTask);
+            boolean registry = taskClient.registerTask(dispatchMfTask,taskDefinition.getService(),taskDefinition.getInstanceConfig());
             if(!registry){
                 throw new TaskException("任务注册失败");
             }
@@ -70,29 +62,22 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
     }
 
     @Override
-    public TaskExecutionVo runTask(String id, String instanceId, Boolean test) {
-        long now = System.currentTimeMillis();
-        //返回任务的执行信息
-        DispatchMFTask mfTask = taskManager.getMFTaskByName(id);
-        if(mfTask == null) {
-            throw new TaskException("不存在该任务");
-        }
-        if(!test){
-            runTask(mfTask);
-        } else {
-            //测试任务-只运行一次
-            testTask(mfTask);
-        }
-        return taskExecutionLog.getTaskExecution(id,now);
+    public TaskExecutionVo runTask(Long id, String instanceId,String service, Boolean test) {
+        DispatchMFTask dispatchMfTask = toDispatchMfTask(getById(id));
+        List<Object> res = taskClient.runTask(dispatchMfTask, service,instanceId, test);
+        return TaskExecutionVo.builder()
+                .runRes(res.get(0).toString())
+                .taskExecutionStatus((TaskExecutionStatus) res.get(2))
+                .build();
     }
     @Override
-    public Set<String> getWaitTask() {
-        return taskManager.getWaitTask().stream().map(Task::getTaskId).collect(Collectors.toSet());
+    public Set<String> getWaitTask(String service,String instanceId) {
+        return taskClient.getWaitTask(service,instanceId);
     }
 
     @Override
-    public List<SpringScheduledTaskDfiVo> getScheduledScanTask() {
-        Collection<DispatchScheduledTask> values = taskManager.getScheduleTasks().values();
+    public List<SpringScheduledTaskDfiVo> getScheduledScanTask(String service,String instanceId) {
+        Collection<DispatchScheduledTask> values = taskClient.getScheduleTasks().values();
         List<SpringScheduledTaskDfiVo> taskDfiVos = new ArrayList<>(values.size());
         for(DispatchScheduledTask task : values){
             SpringScheduledTaskDfiVo springScheduledTaskDfiVo = new SpringScheduledTaskDfiVo();
@@ -103,11 +88,23 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         return taskDfiVos;
     }
 
+    @Override
+    public Boolean cancelTaskByName(String taskId, String service, String instanceConfig) {
+        return taskClient.removeMFTaskByName(taskId,service,instanceConfig);
+    }
+
     @Transactional
     @Override
     public boolean removeById(Serializable id) {
+        TaskDefinition byId = getById(id);
+        if(byId == null){
+            throw new TaskException("该线程池并不存在");
+        }
         super.removeById(id);
-        boolean b = taskManager.removeMFTaskByName(id.toString());
+        String taskName = byId.getTaskName();
+        String service = byId.getService();
+        String instanceConfig = byId.getInstanceConfig();
+        boolean b = taskClient.removeMFTaskByName(taskName,service,instanceConfig);
         if(!b){
             throw new TaskException("任务取消失败");
         }
@@ -163,8 +160,6 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         if (target == null) {
             throw new TaskException("不存在该执行方法: " + handler);
         }
-
-        // 用库里的主键做 taskId，runTask / removeById 才能用同一个 key 找到它
         DispatchMFTask task = new DispatchMFTask(
                 beanName, target, String.valueOf(def.getId()),
                 parseArgs(def.getParamsJson(), target), cron, applicationContext);
@@ -188,47 +183,5 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
             args[i] = Convert.convert(types[i], array.get(i));
         }
         return args;
-    }
-    private void runTask(DispatchMFTask mfTask){
-        try {
-            if(schedulerCondition(mfTask)){
-                Scheduler scheduler = mfTask.getScheduler();
-                if(scheduler != null){
-                    scheduler.start();
-                } else {
-                    Scheduler s = MfTaskUtils.getSchedulerByCron(mfTask.getCron(),
-                            MfTaskUtils.getJobDetail(mfTask, Map.of(DataKey.MFTASK, mfTask)));
-                    mfTask.setQuartzSchedule(s, new JobKey(mfTask.getTaskId(), mfTask.getGroup()));
-                    mfTask.setTaskStatus(TaskStatus.Started);
-                    s.start();
-                }
-            }
-        } catch (SchedulerException e) {
-            throw new RuntimeException(e);
-        }
-    }
-    private void testTask(DispatchMFTask mfTask){
-        if(schedulerCondition(mfTask)){
-            JobDetail jobDetail = MfTaskUtils.getJobDetail(mfTask, Map.of(DataKey.MFTASK, mfTask));
-            try {
-                Scheduler scheduler = MfTaskUtils.getSchedulerByTime(new String[]{"1"},jobDetail);
-                scheduler.start();
-            } catch (SchedulerException e) {
-                throw new RuntimeException(e);
-            }
-        }
-    }
-    private boolean schedulerCondition(DispatchMFTask mfTask) {
-        //判断能否进行使用调度器
-        try {
-            Scheduler scheduler = mfTask.getScheduler();
-            if (scheduler == null) {
-                return true;
-            } else {
-                return !scheduler.isStarted();
-            }
-        } catch (SchedulerException e) {
-            throw new RuntimeException(e);
-        }
     }
 }

@@ -1,4 +1,4 @@
-package com.guilu.client.Web;
+package com.guilu.serverClient.Web;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;

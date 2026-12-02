@@ -2,11 +2,10 @@ package com.guilu.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.guilu.TaskLog.TaskExecutionLog;
 import com.guilu.domain.dto.query.TaskExecutionQueryDto;
 import com.guilu.domain.po.TaskExecution;
 import com.guilu.domain.query.QueryPage;
-import com.guilu.domain.vo.TaskExecutionLogRecord;
+import com.guilu.domain.po.Task.TaskExecutionLogRecord;
 import com.guilu.mapper.TaskExecutionMapper;
 import com.guilu.service.ITaskExecutionService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;

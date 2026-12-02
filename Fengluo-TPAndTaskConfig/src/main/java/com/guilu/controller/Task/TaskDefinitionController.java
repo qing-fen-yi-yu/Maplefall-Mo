@@ -46,17 +46,23 @@ public class TaskDefinitionController {
     }
     @ApiOperation("根据任务Id执行任务")
     @PostMapping("run/task/{id}")
-    public Result<TaskExecutionVo> runTask(@PathVariable String id, @RequestParam String instanceId, @RequestParam Boolean test){
-        return Result.success(taskDefinitionService.runTask(id,instanceId,test));
+    public Result<TaskExecutionVo> runTask(@PathVariable Long id, @RequestParam String instanceId,
+            @RequestParam String service,@RequestParam Boolean test){
+        return Result.success(taskDefinitionService.runTask(id,instanceId,service,test));
+    }
+    @ApiOperation("根据taskId取消任务")
+    @PostMapping("cancel")
+    public Result<Boolean> cancelTaskByName(@RequestParam String taskId,@RequestParam String service,@RequestParam String instanceConfig){
+        return Result.success(taskDefinitionService.cancelTaskByName(taskId,service,instanceConfig));
     }
     @GetMapping("获取当前等待运行的任务")
     @PostMapping("/get/wait/task")
-    public Result<Set<String>> getWaitTask(){
-        return Result.success(taskDefinitionService.getWaitTask());
+    public Result<Set<String>> getWaitTask(@RequestParam String service,@RequestParam String instanceId){
+        return Result.success(taskDefinitionService.getWaitTask(service,instanceId));
     }
-    @GetMapping("/get/shceduled/task")
+    @GetMapping("/get/scheduled/task")
     @ApiOperation("获取spring调度任务")
-    public Result<List<SpringScheduledTaskDfiVo>> getScheduledScanTasks(){
-        return Result.success(taskDefinitionService.getScheduledScanTask());
+    public Result<List<SpringScheduledTaskDfiVo>> getScheduledScanTasks(@RequestParam String service,@RequestParam String instanceId){
+        return Result.success(taskDefinitionService.getScheduledScanTask(service,instanceId));
     }
 }

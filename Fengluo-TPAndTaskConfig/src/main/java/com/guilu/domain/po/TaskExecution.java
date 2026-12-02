@@ -8,7 +8,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import java.io.Serializable;
 
 import com.guilu.enums.TaskExecutionStatus;
-import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.experimental.Accessors;
@@ -25,7 +24,6 @@ import lombok.experimental.Accessors;
 @EqualsAndHashCode(callSuper = false)
 @Accessors(chain = true)
 @TableName("task_execution")
-@Builder
 public class TaskExecution implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -133,9 +131,4 @@ public class TaskExecution implements Serializable {
     @TableField("created_at")
     private LocalDateTime createdAt;
 
-    /**
-     * 更新时间
-     */
-    @TableField("updated_at")
-    private LocalDateTime updatedAt;
 }

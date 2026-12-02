@@ -3,14 +3,16 @@ package com.guilu.TaskLog;
 import com.guilu.Event.TaskExecutionEvent;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.DispatchScheduledTask;
+import com.guilu.domain.po.Task.TaskExecutionRecord;
 import com.guilu.domain.po.TaskExecution;
-import com.guilu.domain.vo.TaskExecutionLogRecord;
+import com.guilu.domain.po.Task.TaskExecutionLogRecord;
 import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.enums.TaskExecutionStatus;
 import com.guilu.exception.GlobalException;
 import com.guilu.instance.InstanceManager;
 import com.guilu.quartz.MftaskJob;
 import com.guilu.service.ITaskExecutionService;
+import com.guilu.utils.BeanUtils;
 import com.guilu.utils.JsonUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -49,20 +51,20 @@ public class TaskExecutionLog extends MftaskJob {
         if(record.size() >= 200){
             clearOldRecord();
         }
-        TaskExecution taskExecution = taskRecord.getTaskExecution();
+        TaskExecutionRecord taskExecution = taskRecord.getTaskExecution();
         String taskId = taskExecution.getTaskId();
         record.put(taskId,
                 new TaskExecutionLogRecord(System.currentTimeMillis(), taskRecord.getTaskExecution()));
 
         try {
-            executionService.save(taskExecution);
+            executionService.save(BeanUtils.toBean(taskExecution,TaskExecution.class));
         } catch (Exception e) {
             log.error("保存任务执行日志失败, taskId={}",taskId, e);
         }
     }
     private TaskExecutionLogRecord recordMfTask(TaskExecutionEvent event){
         DispatchMFTask task = (DispatchMFTask) event.getTask();
-        TaskExecution taskExecution = commonTaskExecution(event);
+        TaskExecutionRecord taskExecution = commonTaskExecution(event);
         taskExecution.setTriggerType(task.getTriggerType().getHandlerType());
         taskExecution.setTaskId(task.getTaskId());
         taskExecution.setGroupId(task.getGroup());
@@ -72,13 +74,13 @@ public class TaskExecutionLog extends MftaskJob {
     private TaskExecutionLogRecord recordScheduledTask(TaskExecutionEvent event){
         DispatchScheduledTask task = (DispatchScheduledTask) event.getTask();
 
-        TaskExecution taskExecution = commonTaskExecution(event);
+        TaskExecutionRecord taskExecution = commonTaskExecution(event);
         taskExecution.setTriggerType("spring scheduled");
         taskExecution.setGroupId("");
 
         return new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution);
     }
-    private TaskExecution commonTaskExecution(TaskExecutionEvent event){
+    private TaskExecutionRecord commonTaskExecution(TaskExecutionEvent event){
         LocalDateTime end = event.getEnd();
         LocalDateTime start = event.getStart();
         Throwable throwable = event.getThrowable();
@@ -88,7 +90,7 @@ public class TaskExecutionLog extends MftaskJob {
         long durationMs = Duration.between(start, end).toMillis();
         Object handler = event.getHandler();
         Method method = event.getMethod();
-        TaskExecution taskExecution = TaskExecution.builder()
+        TaskExecutionRecord taskExecution = TaskExecutionRecord.builder()
                 .startTime(start)
                 .endTime(end)
                 .durationMs(durationMs)
@@ -109,7 +111,7 @@ public class TaskExecutionLog extends MftaskJob {
             return TaskExecutionStatus.ERROR;
         }
     }
-    private static TaskExecution setThrowable(TaskExecution taskExecution,Throwable throwable) {
+    private static TaskExecutionRecord setThrowable(TaskExecutionRecord taskExecution,Throwable throwable) {
         if(throwable != null){
             taskExecution.setErrorMessage(throwable.getMessage());
             if(throwable instanceof GlobalException e){
@@ -139,7 +141,7 @@ public class TaskExecutionLog extends MftaskJob {
             }
         }
     }
-    private TaskExecutionVo toRes(TaskExecution taskExecution){
+    private TaskExecutionVo toRes(TaskExecutionRecord taskExecution){
         if(taskExecution.getStatus() == TaskExecutionStatus.SUCCESS){
             return TaskExecutionVo.builder()
                     .runRes(taskExecution.getDurationRes())

@@ -141,4 +141,12 @@ public class TaskDefinition implements Serializable {
      */
     @TableField("deleted")
     private Integer deleted;
+
+    @TableField("service")
+    private String service;
+    /**
+     * 实例配置
+     */
+    @TableField("instance_config")
+    private String instanceConfig;
 }
