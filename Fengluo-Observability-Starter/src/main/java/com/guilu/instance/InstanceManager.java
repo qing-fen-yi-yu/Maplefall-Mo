@@ -1,6 +1,10 @@
 package com.guilu.instance;
 
+import com.guilu.Constants.ClientConstant;
 import com.guilu.constants.DynamicTPMetaKey;
+import com.guilu.exception.BusinessException.ThreadPoolException;
+import com.guilu.exception.RequestException.BadRequestException;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -114,5 +118,45 @@ public class InstanceManager {
     public void register(AbstractInstanceManager instanceManager) {
         instanceManagers.add(instanceManager);
         initInstance();
+    }
+
+    /**
+     * 校验请求头
+     * @param request
+     */
+    public boolean valiRequest(HttpServletRequest request) {
+        String header = request.getHeader(ClientConstant.POINT_HEADER_REQUEST);
+        String remote = request.getRemoteAddr() + ":" + request.getRemotePort();
+        if (!getCurAppName().equals(header)) {
+            log.warn("非法节点请求, header={}, remote={}", header, remote);
+            return false;
+        }
+        return true;
+    }
+
+    public List<ServiceInstance> getInstance(String service, String host, Integer port){
+        if(service==null){
+            throw new BadRequestException("服务名不能为空");
+        }
+        List<ServiceInstance> instances = getInstance(service);
+        if(port==null||host==null){
+            log.warn("全局级配置更新");
+        }else {
+            instances.removeIf(instance -> !(instance.getHost()
+                    .equals(host) && port.equals(instance.getPort())));
+        }
+        return instances;
+    }
+    public List<ServiceInstance> getInstance(String service, String instanceConfig){
+        if(instanceConfig.isBlank()){
+            return getInstance(service,null,null);
+        }
+        int index = instanceConfig.indexOf(":");
+        if(index == -1){
+            throw new BadRequestException("实例配置错误");
+        }
+        return getInstance(service,
+                instanceConfig.substring(0,index),
+                Integer.parseInt(instanceConfig.substring(index+1)));
     }
 }
