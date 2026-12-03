@@ -2,6 +2,7 @@ package com.guilu.config;
 
 import com.guilu.TaskConfig.TaskLog.ScheduledTaskLogPublisher;
 import com.guilu.TaskConfig.TaskLog.TaskExecutionLog;
+import com.guilu.TaskConfig.TaskLog.TaskExecutionLogLifecycle;
 import com.guilu.TaskConfig.TaskService;
 import com.guilu.instance.InstanceManager;
 import com.guilu.manager.MfSchedulerManager;
@@ -10,7 +11,9 @@ import com.guilu.manager.Register.ScheduledTaskRegister;
 import com.guilu.manager.TaskManager;
 import com.guilu.properties.TaskDispatchProperties;
 import com.guilu.properties.TaskDispatchTypeCondition;
+import com.guilu.serverClient.client.TaskClient;
 import org.quartz.Scheduler;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,6 +27,7 @@ import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProc
 
 import java.util.concurrent.ConcurrentHashMap;
 
+//todo 任务配置参数优化
 @AutoConfiguration(after = QuartzAutoConfiguration.class)
 @EnableConfigurationProperties(TaskDispatchProperties.class)
 @ConditionalOnClass({TaskScheduler.class, Scheduler.class})
@@ -56,11 +60,16 @@ public class TaskDispatchConfig {
         return new TaskService(taskManager,taskExecutionLog);
     }
     @Bean
-    public TaskExecutionLog taskExecutionLog(InstanceManager instanceManager){
-        return new TaskExecutionLog(instanceManager);
+    public TaskExecutionLog taskExecutionLog(InstanceManager instanceManager, TaskClient taskClient){
+        return new TaskExecutionLog(instanceManager,taskClient);
     }
     @Bean
     public ScheduledTaskLogPublisher scheduledTaskLogPublisher(){
         return new ScheduledTaskLogPublisher();
+    }
+    @Bean
+    public TaskExecutionLogLifecycle taskExecutionLogLifecycle(TaskExecutionLog taskExecutionLog,
+                                                               @Value("task.dispatch.unrecord.filepath") String filePath){
+        return new TaskExecutionLogLifecycle(taskExecutionLog,filePath);
     }
 }

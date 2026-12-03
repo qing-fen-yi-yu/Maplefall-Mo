@@ -7,11 +7,12 @@ import com.guilu.exception.BusinessException.BadDataException;
 import com.guilu.manager.TaskManager;
 import com.guilu.serverClient.Web.WebDispatchClient;
 import com.guilu.instance.InstanceManager;
-import com.guilu.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.client.ServiceInstance;
 import com.guilu.Constants.ClientConstant.Task;
+
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +68,17 @@ public class TaskClient {
         return null;
     }
 
+    private final String RECORDSERVICE = "TaskTpConfigApplication";
+    //任务执行记录发送器
+    public boolean recordTaskExecution(Collection<TaskExecutionLogRecord> records){
+        List<ServiceInstance> instance = instanceManager.getInstance(RECORDSERVICE);
+        if(instance.isEmpty()){
+            log.error("任务调度中心记录节点以全部关闭，记录将丢失");
+        }
+        return webDispatchClient.validResult(
+                webDispatchClient.postDispatch(List.of(instance.get(0)),records,null,""
+                ));
+    }
     /**
      * @param instanceConfig -实例配置
      * @return 实例格式校验结果

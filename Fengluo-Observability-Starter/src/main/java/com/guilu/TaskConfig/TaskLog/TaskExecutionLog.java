@@ -10,6 +10,7 @@ import com.guilu.enums.TaskExecutionStatus;
 import com.guilu.exception.GlobalException;
 import com.guilu.instance.InstanceManager;
 import com.guilu.quartz.MftaskJob;
+import com.guilu.serverClient.client.TaskClient;
 import com.guilu.utils.JsonUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +18,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -24,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class TaskExecutionLog extends MftaskJob {
     private final InstanceManager instanceManager;
+    private final TaskClient taskClient;
+
     private static final Map<String, TaskExecutionLogRecord> record = new ConcurrentHashMap<>(200);
 
 
@@ -39,19 +44,13 @@ public class TaskExecutionLog extends MftaskJob {
         }
 
         if(record.size() >= 200){
-            clearOldRecord();
+            //达到记录阈值后自动执行一次记录
+            toPublishRecord();
         }
         TaskExecutionRecord taskExecution = taskRecord.getTaskExecution();
         String taskId = taskExecution.getTaskId();
         record.put(taskId,
                 new TaskExecutionLogRecord(System.currentTimeMillis(), taskRecord.getTaskExecution()));
-
-        try {
-            //todo 持久化
-            log.info("任务执行日志{}",taskExecution);
-        } catch (Exception e) {
-            log.error("保存任务执行日志失败, taskId={}",taskId, e);
-        }
     }
     private TaskExecutionLogRecord recordMfTask(TaskExecutionEvent event){
         DispatchMFTask task = (DispatchMFTask) event.getTask();
@@ -100,14 +99,13 @@ public class TaskExecutionLog extends MftaskJob {
             return TaskExecutionStatus.ERROR;
         }
     }
-    private static TaskExecutionRecord setThrowable(TaskExecutionRecord taskExecution,Throwable throwable) {
+    private static void setThrowable(TaskExecutionRecord taskExecution,Throwable throwable) {
         if(throwable != null){
             taskExecution.setErrorMessage(throwable.getMessage());
             if(throwable instanceof GlobalException e){
                 taskExecution.setErrorCode(e.getCode());
             }
         }
-        return taskExecution;
     }
     public TaskExecutionVo getTaskExecution(String taskId, long now){
         return getTaskExecution(taskId,3000,now);
@@ -149,16 +147,32 @@ public class TaskExecutionLog extends MftaskJob {
         return null;
     }
     @Scheduled(cron = "0 */5 * * * *")
-    public void clearOldRecord() {
+    public void toPublishRecord(){
+        List<TaskExecutionLogRecord> taskExecutionLogRecords = clearOldRecord();
+        if(taskExecutionLogRecords.size() < 10){
+            return;
+        }
+        if(publishRecord(taskExecutionLogRecords)){
+            taskExecutionLogRecords.forEach(
+                    taskExecutionLogRecord ->
+                            record.remove(taskExecutionLogRecord.getTaskExecution().getTaskId()));
+        }
+    }
+    private List<TaskExecutionLogRecord> clearOldRecord() {
+        List<TaskExecutionLogRecord> clearRecord = new ArrayList<>();
         long now = System.currentTimeMillis();
         long ttl = Duration.ofMinutes(5).toMillis();
         record.forEach((taskId, rec) -> {
             if (now - rec.getRecordTime() > ttl) {
-                record.remove(taskId, rec);
+                clearRecord.add(rec);
             }
         });
+        return clearRecord;
     }
     public Map<String, TaskExecutionLogRecord> getRecord(){
         return  record;
+    }
+    public boolean publishRecord(List<TaskExecutionLogRecord> record){
+        return taskClient.recordTaskExecution(record);
     }
 }

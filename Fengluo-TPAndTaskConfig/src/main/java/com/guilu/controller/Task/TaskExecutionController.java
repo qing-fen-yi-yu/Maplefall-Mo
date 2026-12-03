@@ -5,13 +5,16 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.guilu.TaskConfig.TaskLog.TaskExecutionLog;
 import com.guilu.domain.Result;
 import com.guilu.domain.dto.query.TaskExecutionQueryDto;
+import com.guilu.domain.po.Task.TaskExecutionLogRecord;
 import com.guilu.domain.po.TaskExecution;
 import com.guilu.serverClient.client.TaskClient;
 import com.guilu.service.ITaskExecutionService;
+import com.guilu.utils.BeanUtils;
 import io.swagger.annotations.ApiOperation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -42,5 +45,11 @@ public class TaskExecutionController {
     @ApiOperation("分页获取运行时间以上的任务")
     public Result<Page<TaskExecution>> pageQueryTaskExecution(@RequestBody TaskExecutionQueryDto queryDto){
         return Result.success(taskExecutionService.pageQueryExecution(queryDto));
+    }
+
+    @PostMapping("addRecord")
+    @ApiOperation("非公开接口-接收写入数据至数据库")
+    public Boolean addRecord(@RequestParam List<TaskExecutionLogRecord> records){
+        return taskExecutionService.saveBatch(BeanUtils.copyList(records,TaskExecution.class));
     }
 }

@@ -133,6 +133,10 @@
       "name": "task.dispatch.scheduledAno",
       "type": "java.util.List<com.guilu.properties.SchedulerTaskProperties>",
       "description": "如果为同一个方法配置多个则优先以匹配该方法的第一个配置为准"
+    },{
+      "name": "task.dispatch.unrecord.filepath",
+      "type": "java.lang.String",
+      "description": "如果结束时任务执行记录写入失败，写入的json文件地址"
     }
   ]
 }
