@@ -2,10 +2,11 @@ package com.guilu.controller.Task;
 
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.guilu.TaskLog.TaskExecutionLog;
+import com.guilu.TaskConfig.TaskLog.TaskExecutionLog;
 import com.guilu.domain.Result;
 import com.guilu.domain.dto.query.TaskExecutionQueryDto;
 import com.guilu.domain.po.TaskExecution;
+import com.guilu.serverClient.client.TaskClient;
 import com.guilu.service.ITaskExecutionService;
 import io.swagger.annotations.ApiOperation;
 import lombok.RequiredArgsConstructor;
@@ -25,12 +26,12 @@ import java.util.List;
 @RequestMapping("/taskExecution")
 @RequiredArgsConstructor
 public class TaskExecutionController {
-    private final TaskExecutionLog taskExecutionLog;
+    private final TaskClient taskClient;
     private final ITaskExecutionService taskExecutionService;
     @GetMapping("getRecentlyRecord")
     @ApiOperation("获取最近的5分钟内的任务执行记录")
-    public Result<List<TaskExecution>> getRecentlyRecord(){
-        return Result.success(taskExecutionService.getRecentTaskExecRecord(taskExecutionLog.getRecord()));
+    public Result<List<TaskExecution>> getRecentlyRecord(@RequestParam String service,String instanceConfig){
+        return Result.success(taskExecutionService.getRecentTaskExecRecord(taskClient.getRecord(service,instanceConfig)));
     }
     @GetMapping("/getRecordBy/{id}")
     @ApiOperation("根据id获取任务执行信息")

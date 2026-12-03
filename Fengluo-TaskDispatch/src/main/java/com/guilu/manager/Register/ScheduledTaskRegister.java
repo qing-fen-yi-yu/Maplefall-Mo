@@ -57,7 +57,6 @@ public class ScheduledTaskRegister extends AbstractTaskRegister {
             DispatchScheduledTask dst = new DispatchScheduledTask(taskId,getCancel(targetClass,method),method,targetClass);
             dst.setFuture(future);
             register(dst);
-            log.info("Schedule任务执行完成");
         }
 
     }

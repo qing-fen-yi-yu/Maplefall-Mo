@@ -1,48 +1,38 @@
-package com.guilu.TaskLog;
+package com.guilu.TaskConfig.TaskLog;
 
 import com.guilu.Event.TaskExecutionEvent;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.po.Task.TaskExecutionRecord;
-import com.guilu.domain.po.TaskExecution;
 import com.guilu.domain.po.Task.TaskExecutionLogRecord;
 import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.enums.TaskExecutionStatus;
 import com.guilu.exception.GlobalException;
 import com.guilu.instance.InstanceManager;
 import com.guilu.quartz.MftaskJob;
-import com.guilu.service.ITaskExecutionService;
-import com.guilu.utils.BeanUtils;
 import com.guilu.utils.JsonUtils;
-import jakarta.annotation.Resource;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.scheduling.config.ScheduledTask;
-import org.springframework.stereotype.Component;
-
-import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
-@Component
+@RequiredArgsConstructor
 public class TaskExecutionLog extends MftaskJob {
-    @Resource
-    private InstanceManager instanceManager;
-    @Resource
-    private ITaskExecutionService executionService;
+    private final InstanceManager instanceManager;
     private static final Map<String, TaskExecutionLogRecord> record = new ConcurrentHashMap<>(200);
 
 
     @EventListener(TaskExecutionEvent.class)
     public void toWriteExecutionLog(TaskExecutionEvent event) {
         TaskExecutionLogRecord taskRecord = null;
-        if (event.getTask() instanceof DispatchMFTask mfTask) {
+        if (event.getTask() instanceof DispatchMFTask) {
             taskRecord = recordMfTask(event);
-        } else if(event.getTask() instanceof ScheduledTask scheduledTask){
+        } else if(event.getTask() instanceof DispatchScheduledTask){
             taskRecord = recordScheduledTask(event);
         } else {
             return;
@@ -57,7 +47,8 @@ public class TaskExecutionLog extends MftaskJob {
                 new TaskExecutionLogRecord(System.currentTimeMillis(), taskRecord.getTaskExecution()));
 
         try {
-            executionService.save(BeanUtils.toBean(taskExecution,TaskExecution.class));
+            //todo 持久化
+            log.info("任务执行日志{}",taskExecution);
         } catch (Exception e) {
             log.error("保存任务执行日志失败, taskId={}",taskId, e);
         }
@@ -72,12 +63,10 @@ public class TaskExecutionLog extends MftaskJob {
         return new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution);
     }
     private TaskExecutionLogRecord recordScheduledTask(TaskExecutionEvent event){
-        DispatchScheduledTask task = (DispatchScheduledTask) event.getTask();
-
         TaskExecutionRecord taskExecution = commonTaskExecution(event);
+        DispatchScheduledTask task = (DispatchScheduledTask)event.getTask();
         taskExecution.setTriggerType("spring scheduled");
-        taskExecution.setGroupId("");
-
+        taskExecution.setTaskId(task.getTaskId());
         return new TaskExecutionLogRecord(System.currentTimeMillis(), taskExecution);
     }
     private TaskExecutionRecord commonTaskExecution(TaskExecutionEvent event){
@@ -89,12 +78,12 @@ public class TaskExecutionLog extends MftaskJob {
         String curInstanceId = instanceManager.getCurInstanceId();
         long durationMs = Duration.between(start, end).toMillis();
         Object handler = event.getHandler();
-        Method method = event.getMethod();
+        String method = event.getMethod();
         TaskExecutionRecord taskExecution = TaskExecutionRecord.builder()
                 .startTime(start)
                 .endTime(end)
-                .durationMs(durationMs)
-                .handler(handler.getClass().getName() + "#" + method.getName())
+                .durationMsg(durationMs)
+                .handler(handler.getClass().getName() + "#" + method)
                 .serviceName(curService)
                 .instanceId(curInstanceId)
                 .status(getStatus(throwable))

@@ -7,8 +7,8 @@ public interface ClientConstant {
         String TASK = "task";
         String RUN = TASK+"/run";
         String CANCEL = TASK+"/cancel";
-        String GETWAITTASK = TASK+"/get/wait";
-        String GETSCHEDULEDTASK = TASK+"/get/scheduled";
+        String GETWAITTASK = TASK+"/get/wait/tasks";
+        String GETSCHEDULEDTASK = TASK+"/get/scheduled/task";
         String REGISTERTASK = TASK+"/register";
     }
     interface Pool{

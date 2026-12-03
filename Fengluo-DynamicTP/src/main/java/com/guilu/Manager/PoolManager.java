@@ -37,7 +37,7 @@ public class PoolManager {
         Executor previous = POOL_REGISTRY.putIfAbsent(name, pool);
         if (previous != null && previous != pool) throw new BadDataException("Duplicate pool name: " + name);
         ALIVE_REGISTRY.put(name, pool);
-        log.info("注册线程池{}", name);
+        log.trace("注册线程池{}", name);
         return previous;
     }
     protected static void incrementCount() {

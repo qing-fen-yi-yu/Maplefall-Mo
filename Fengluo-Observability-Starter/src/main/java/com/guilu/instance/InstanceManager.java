@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 //实例管理器
 @Slf4j
@@ -62,7 +64,7 @@ public class InstanceManager {
         }
         List<String> services = discoveryClient.getServices();
         if (services == null || services.isEmpty()) {
-            log.warn("注册中心未返回服务列表，跳过本轮扫描");
+            log.trace("注册中心未返回服务列表，跳过本轮扫描");
             return;
         }
         long now = System.currentTimeMillis();

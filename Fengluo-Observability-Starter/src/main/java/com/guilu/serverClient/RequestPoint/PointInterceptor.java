@@ -17,7 +17,8 @@ public class PointInterceptor {
     public Object validRequest(ProceedingJoinPoint point) throws Throwable {
         HttpServletRequest request = null;
         Object[] args = point.getArgs();
-        for (Object arg : args) {
+        for (int i = args.length - 1;i>=0;i--) {
+            Object arg = args[i];
             if(arg instanceof HttpServletRequest request1){
                 request = request1;
                 if(instanceManager.valiRequest(request)){

@@ -1,5 +1,9 @@
 package com.guilu.config;
 
+import com.guilu.TaskConfig.TaskLog.ScheduledTaskLogPublisher;
+import com.guilu.TaskConfig.TaskLog.TaskExecutionLog;
+import com.guilu.TaskConfig.TaskService;
+import com.guilu.instance.InstanceManager;
 import com.guilu.manager.MfSchedulerManager;
 import com.guilu.manager.Register.MfTaskRegister;
 import com.guilu.manager.Register.ScheduledTaskRegister;
@@ -46,5 +50,17 @@ public class TaskDispatchConfig {
     @Bean(destroyMethod = "shutdownAll",initMethod = "startAll")
     public MfSchedulerManager mfSchedulerManager(TaskDispatchProperties taskDispatchProperties){
         return new MfSchedulerManager(new ConcurrentHashMap<>(taskDispatchProperties.getScheduler()));
+    }
+    @Bean
+    public TaskService taskService(TaskManager taskManager, TaskExecutionLog taskExecutionLog){
+        return new TaskService(taskManager,taskExecutionLog);
+    }
+    @Bean
+    public TaskExecutionLog taskExecutionLog(InstanceManager instanceManager){
+        return new TaskExecutionLog(instanceManager);
+    }
+    @Bean
+    public ScheduledTaskLogPublisher scheduledTaskLogPublisher(){
+        return new ScheduledTaskLogPublisher();
     }
 }

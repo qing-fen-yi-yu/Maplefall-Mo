@@ -65,7 +65,7 @@ public class MftaskJob implements Job {
     private void toWriteExecutionLog(DispatchMFTask task, Object handler,Method method,Object invokeRes,
                                      Throwable throwable, LocalDateTime start, LocalDateTime end) {
         try {
-            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this,task, handler,method, invokeRes, throwable, start, end));
+            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this,task, handler,method.getName(), invokeRes, throwable, start, end));
         } catch (Exception e) {
             log.error("发布任务执行事件失败: taskId={}", task.getTaskId(), e);
         }

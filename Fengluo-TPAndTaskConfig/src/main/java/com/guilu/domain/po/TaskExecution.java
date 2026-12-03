@@ -86,8 +86,8 @@ public class TaskExecution implements Serializable {
     /**
      * 执行耗时，单位毫秒
      */
-    @TableField("duration_ms")
-    private Long durationMs;
+    @TableField("duration_msg")
+    private Long durationMsg;
     /**
      * 执行结果
      */

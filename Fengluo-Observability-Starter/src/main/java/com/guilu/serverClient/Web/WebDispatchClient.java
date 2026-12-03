@@ -11,6 +11,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 //Ob端请求调度器
 @Slf4j
@@ -92,5 +94,9 @@ public class WebDispatchClient {
             throw new RuntimeException(e);
         }
         return true;
+    }
+    public boolean validInstanceConfig(String instanceConfig){
+        Matcher matcher = Pattern.compile("\\w@\\d{1,4}:\\d{1,5}").matcher(instanceConfig);
+        return matcher.matches();
     }
 }
