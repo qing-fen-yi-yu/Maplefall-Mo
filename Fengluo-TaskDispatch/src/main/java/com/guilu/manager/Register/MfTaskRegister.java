@@ -5,6 +5,7 @@ import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.Task;
 import com.guilu.enums.TaskStatus;
 import com.guilu.enums.TriggerType;
+import com.guilu.manager.MfSchedulerManager;
 import com.guilu.manager.TaskManager;
 import com.guilu.quartz.constants.DataKey;
 import com.guilu.quartz.MfTaskUtils;
@@ -34,6 +35,7 @@ public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProc
     Set<Scheduler> startupTask = ConcurrentHashMap.newKeySet();
     private final TaskManager taskManager;
     private final ApplicationContext applicationContext;
+    private final MfSchedulerManager mfSchedulerManager;
     @Override
     public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String beanName) throws BeansException {
         Class<?> beanClass = AopUtils.getTargetClass(bean);
@@ -44,16 +46,27 @@ public class MfTaskRegister extends AbstractTaskRegister implements BeanPostProc
                 validMethodToRegis(method);
                 Parameter[] parameters = method.getParameters();
                 String taskId = createTaskId(beanName, method,annotation.name(),annotation.value());
-                DispatchMFTask dispatchMFTask = new DispatchMFTask(beanName,method,taskId,parameters,annotation.cron(),applicationContext);
+                DispatchMFTask dispatchMFTask = new DispatchMFTask(beanName,method,taskId,parameters,
+                        annotation.cron(),annotation.schedulerType()
+                        ,applicationContext);
 
                 if(annotation.startup() && !StringUtils.isBlank(annotation.cron())){
                     // 需要进行立即启动的任务
                     try {
-                        Scheduler schedulerByCron =
-                                MfTaskUtils.getSchedulerByCron(annotation.cron(),
-                                        MfTaskUtils.getJobDetail(dispatchMFTask,
-                                                Map.of(DataKey.MFTASK,dispatchMFTask)
-                                        ));
+                        Scheduler schedulerByCron = dispatchMFTask.getScheduler();
+                        // 执行器为空则进行二次构建执行器
+                        if(schedulerByCron == null){
+                            Map<String, Scheduler> schedulerMap = mfSchedulerManager.get(annotation.schedulerType());
+                            schedulerByCron = mfSchedulerManager.getSchedulerByMap(schedulerMap);
+                            schedulerByCron.scheduleJob(
+                                    MfTaskUtils.getJobDetail(dispatchMFTask, Map.of(DataKey.MFTASK,dispatchMFTask)),
+                                    MfTaskUtils.createTrigger(new String[]{dispatchMFTask.getCron()},TriggerType.CRON)
+                                    );
+                            String schedulerName = mfSchedulerManager.getSchedulerNameByMap(schedulerMap);
+                            if(!annotation.schedulerType().equals(schedulerName)){
+                                dispatchMFTask.setSchedulerType(schedulerName);
+                            }
+                        }
                         if(ObjectUtils.isNotEmpty(schedulerByCron)){
                             startupTask.add(schedulerByCron);
                             dispatchMFTask.setQuartzSchedule(schedulerByCron,new JobKey(taskId, GroupName.DEFAULT));

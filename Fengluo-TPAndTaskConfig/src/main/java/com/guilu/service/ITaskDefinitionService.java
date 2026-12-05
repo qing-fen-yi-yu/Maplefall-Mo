@@ -20,7 +20,7 @@ public interface ITaskDefinitionService extends IService<TaskDefinition> {
 
     void addTaskDefinition(TaskDefinition taskDefinition);
 
-    TaskExecutionVo runTask(Long id, String instanceId,String service, Boolean test);
+    List<TaskExecutionVo> runTask(Long id, String instanceId,String service, Boolean test);
 
     Set<String> getWaitTask(String service,String instanceId);
 

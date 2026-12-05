@@ -49,7 +49,13 @@ public class TaskExecutionController {
 
     @PostMapping("addRecord")
     @ApiOperation("非公开接口-接收写入数据至数据库")
-    public Boolean addRecord(@RequestParam List<TaskExecutionLogRecord> records){
-        return taskExecutionService.saveBatch(BeanUtils.copyList(records,TaskExecution.class));
+    public Boolean addRecord(@RequestBody List<TaskExecutionLogRecord> records) {
+        List<TaskExecution> entities = records.stream()
+                .map(record -> {
+                    TaskExecution entity = new TaskExecution();
+                    BeanUtils.copyProperties(record.getTaskExecution(), entity);
+                    return entity;
+                }).toList();
+        return taskExecutionService.saveBatch(entities);
     }
 }

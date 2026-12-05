@@ -1,5 +1,6 @@
 package com.guilu.TaskConfig.TaskLog;
 
+import cn.hutool.core.io.FileUtil;
 import com.guilu.Event.TaskExecutionEvent;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.domain.DispatchScheduledTask;
@@ -12,13 +13,21 @@ import com.guilu.instance.InstanceManager;
 import com.guilu.quartz.MftaskJob;
 import com.guilu.serverClient.client.TaskClient;
 import com.guilu.utils.JsonUtils;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -28,6 +37,10 @@ import java.util.concurrent.ConcurrentHashMap;
 public class TaskExecutionLog extends MftaskJob {
     private final InstanceManager instanceManager;
     private final TaskClient taskClient;
+    private static final DateTimeFormatter FILE_TS =
+            DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
+    private final Path writePath;
+
 
     private static final Map<String, TaskExecutionLogRecord> record = new ConcurrentHashMap<>(200);
 
@@ -136,11 +149,13 @@ public class TaskExecutionLog extends MftaskJob {
                     .build();
         } else if(taskExecution.getStatus()==TaskExecutionStatus.ERROR){
             return TaskExecutionVo.builder()
-                    .runRes(taskExecution.getErrorMessage())
+                    .runRes(taskExecution.getDurationRes())
+                    .execution(taskExecution.getErrorMessage())
                     .build();
         } else if(taskExecution.getStatus()==TaskExecutionStatus.TIMEOUT){
             return TaskExecutionVo.builder()
-                    .runRes("Task Time Out")
+                    .runRes(taskExecution.getDurationRes())
+                    .execution("task run timout")
                     .taskExecutionStatus(taskExecution.getStatus())
                     .build();
         }
@@ -173,6 +188,47 @@ public class TaskExecutionLog extends MftaskJob {
         return  record;
     }
     public boolean publishRecord(List<TaskExecutionLogRecord> record){
-        return taskClient.recordTaskExecution(record);
+        try {
+            return taskClient.recordTaskExecution(record);
+        } catch (Exception e){
+            return  false;
+        }
+    }
+    /**
+     * 容器结束前进行所有记录的归档操作
+     */
+    @PreDestroy
+    public void stop() {
+        try {
+            Collection<TaskExecutionLogRecord> values = getRecord().values();
+            if (values.isEmpty()) {
+                return;
+            }
+            List<TaskExecutionLogRecord> snapshot = new ArrayList<>(values);
+
+            if (!publishRecord(snapshot)) {
+                try {
+                    String ts = LocalDateTime.now().format(FILE_TS);            // yyyyMMdd_HHmmss
+                    String safeInstanceId = sanitizeFileName(instanceManager.getCurInstanceId());
+                    Path target = Paths.get(writePath + "_" + safeInstanceId + "_" + ts + ".json");
+                    File file = FileUtil.touch(target.toFile());
+                    FileUtil.appendString(
+                            JsonUtils.parse(snapshot).toJSONString(4),
+                            file,
+                            StandardCharsets.UTF_8);
+                    log.info("任务执行记录数据库持久化失败，回退写入文件:{}", target.toAbsolutePath());
+                } catch (Throwable t) {
+                    log.error("日志记录文件写入失败，放弃本次回退", t);
+                }
+            }
+        } catch (Throwable t) {
+            log.error("关闭时任务执行记录处理失败，已忽略", t);
+        }
+    }
+    private String sanitizeFileName(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "unknown";
+        }
+        return raw.replaceAll("[\\\\/:*?\"<>|@\\s]", "_");
     }
 }

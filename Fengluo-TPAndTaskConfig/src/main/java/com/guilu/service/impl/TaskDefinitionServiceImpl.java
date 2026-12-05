@@ -9,7 +9,6 @@ import com.guilu.domain.DispatchScheduledTask;
 import com.guilu.domain.po.TaskDefinition;
 import com.guilu.domain.vo.SpringScheduledTaskDfiVo;
 import com.guilu.domain.vo.TaskExecutionVo;
-import com.guilu.enums.TaskExecutionStatus;
 import com.guilu.enums.TaskType;
 import com.guilu.enums.TriggerType;
 import com.guilu.exception.BusinessException.TaskException;
@@ -62,13 +61,8 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
     }
 
     @Override
-    public TaskExecutionVo runTask(Long id, String instanceId,String service, Boolean test) {
-        DispatchMFTask dispatchMfTask = toDispatchMfTask(getById(id));
-        List<Object> res = taskClient.runTask(dispatchMfTask, service,instanceId, test);
-        return TaskExecutionVo.builder()
-                .runRes(res.get(0).toString())
-                .taskExecutionStatus((TaskExecutionStatus) res.get(2))
-                .build();
+    public List<TaskExecutionVo> runTask(Long id, String instanceId,String service, Boolean test) {
+        return taskClient.runTask(getById(id).getTaskName(), service,instanceId, test);
     }
     @Override
     public Set<String> getWaitTask(String service,String instanceId) {
@@ -77,7 +71,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
 
     @Override
     public List<SpringScheduledTaskDfiVo> getScheduledScanTask(String service,String instanceId) {
-        Collection<DispatchScheduledTask> values = taskClient.getScheduleTasks().values();
+        Collection<DispatchScheduledTask> values = taskClient.getScheduleTasks(service,instanceId).values();
         List<SpringScheduledTaskDfiVo> taskDfiVos = new ArrayList<>(values.size());
         for(DispatchScheduledTask task : values){
             SpringScheduledTaskDfiVo springScheduledTaskDfiVo = new SpringScheduledTaskDfiVo();
@@ -104,7 +98,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         String taskName = byId.getTaskName();
         String service = byId.getService();
         String instanceConfig = byId.getInstanceConfig();
-        boolean b = taskClient.removeMFTaskByName(taskName,service,instanceConfig);
+        Boolean b = taskClient.removeMFTaskByName(taskName,service,instanceConfig);
         if(!b){
             throw new TaskException("任务取消失败");
         }
@@ -116,6 +110,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
         String cronExpression = taskDefinition.getCronExpression();
         return ObjectUtils.isNotEmpty(taskType) && StringUtils.isNotBlank(cronExpression);
     }
+
     private DispatchMFTask toDispatchMfTask(TaskDefinition def) {
         TaskType taskType = def.getTaskType();
         if (taskType == null) {
@@ -142,6 +137,7 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
 
         Object bean;
         try {
+            //todo 此处交给下发者进行执行
             bean = applicationContext.getBean(beanName);
         } catch (NoSuchBeanDefinitionException e) {
             throw new TaskException("无法获取执行Bean: " + beanName, e);
@@ -161,8 +157,8 @@ public class TaskDefinitionServiceImpl extends ServiceImpl<TaskDefinitionMapper,
             throw new TaskException("不存在该执行方法: " + handler);
         }
         DispatchMFTask task = new DispatchMFTask(
-                beanName, target, String.valueOf(def.getId()),
-                parseArgs(def.getParamsJson(), target), cron, applicationContext);
+                beanName, target, String.valueOf(def.getTaskName()),
+                parseArgs(def.getParamsJson(), target), cron, def.getSchedulerType(),applicationContext);
         task.setTriggerType(TriggerType.CRON);
         return task;
     }

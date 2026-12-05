@@ -88,3 +88,18 @@ management:
   observations:
     annotations:
       enabled: true
+task:
+  dispatch:
+    enabled: true
+    type:
+      - springscheduled
+      - mftask
+    scheduled-ano:
+      - clazz: com.guilu.instance.InstanceManager
+        method: [scanInstance]
+        cancel: false
+      - clazz: com.guilu.Listener.TPConfigListener
+        method: [refreshInstanceAndSnapshot]
+        cancel: false
+    scheduled:
+      taskrecord: true

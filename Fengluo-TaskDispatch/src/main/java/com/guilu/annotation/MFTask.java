@@ -18,4 +18,5 @@ public @interface MFTask {
     String cron() default "";
     //默认不自动启动任务
     boolean startup() default false;
+    String schedulerType() default "DEFAULT";
 }

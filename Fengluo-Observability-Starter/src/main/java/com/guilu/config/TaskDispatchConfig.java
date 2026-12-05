@@ -1,8 +1,8 @@
 package com.guilu.config;
 
+import cn.hutool.core.io.FileUtil;
 import com.guilu.TaskConfig.TaskLog.ScheduledTaskLogPublisher;
 import com.guilu.TaskConfig.TaskLog.TaskExecutionLog;
-import com.guilu.TaskConfig.TaskLog.TaskExecutionLogLifecycle;
 import com.guilu.TaskConfig.TaskService;
 import com.guilu.instance.InstanceManager;
 import com.guilu.manager.MfSchedulerManager;
@@ -25,9 +25,9 @@ import org.springframework.context.annotation.Conditional;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
 
+import java.nio.file.Paths;
 import java.util.concurrent.ConcurrentHashMap;
 
-//todo 任务配置参数优化
 @AutoConfiguration(after = QuartzAutoConfiguration.class)
 @EnableConfigurationProperties(TaskDispatchProperties.class)
 @ConditionalOnClass({TaskScheduler.class, Scheduler.class})
@@ -35,13 +35,13 @@ import java.util.concurrent.ConcurrentHashMap;
         havingValue = "true", matchIfMissing = true)
 public class TaskDispatchConfig {
     @Bean
-    public TaskManager taskManager(){
-        return new TaskManager();
+    public TaskManager taskManager(MfSchedulerManager mfSchedulerManager){
+        return new TaskManager(mfSchedulerManager);
     }
     @Bean
     @Conditional(TaskDispatchTypeCondition.MFTask.class)
-    public MfTaskRegister mfTaskRegister(ApplicationContext applicationContext, TaskManager taskManager) {
-        return new MfTaskRegister(taskManager,applicationContext);
+    public MfTaskRegister mfTaskRegister(ApplicationContext applicationContext, TaskManager taskManager,MfSchedulerManager mfSchedulerManager) {
+        return new MfTaskRegister(taskManager,applicationContext,mfSchedulerManager);
     }
     @Bean
     @Conditional(TaskDispatchTypeCondition.SpringScheduled.class)
@@ -56,20 +56,16 @@ public class TaskDispatchConfig {
         return new MfSchedulerManager(new ConcurrentHashMap<>(taskDispatchProperties.getScheduler()));
     }
     @Bean
-    public TaskService taskService(TaskManager taskManager, TaskExecutionLog taskExecutionLog){
-        return new TaskService(taskManager,taskExecutionLog);
+    public TaskService taskService(TaskManager taskManager, TaskExecutionLog taskExecutionLog,MfSchedulerManager mfSchedulerManager){
+        return new TaskService(taskManager,taskExecutionLog,mfSchedulerManager);
     }
     @Bean
-    public TaskExecutionLog taskExecutionLog(InstanceManager instanceManager, TaskClient taskClient){
-        return new TaskExecutionLog(instanceManager,taskClient);
+    public TaskExecutionLog taskExecutionLog(InstanceManager instanceManager, TaskClient taskClient,@Value("task.dispatch.unrecord.filepath") String filePath){
+        return new TaskExecutionLog(instanceManager,taskClient, Paths.get(FileUtil.mainName(filePath)));
     }
     @Bean
+    @ConditionalOnProperty(prefix = "task.dispatch",name = ".scheduled.taskrecord",havingValue = "true")
     public ScheduledTaskLogPublisher scheduledTaskLogPublisher(){
         return new ScheduledTaskLogPublisher();
-    }
-    @Bean
-    public TaskExecutionLogLifecycle taskExecutionLogLifecycle(TaskExecutionLog taskExecutionLog,
-                                                               @Value("task.dispatch.unrecord.filepath") String filePath){
-        return new TaskExecutionLogLifecycle(taskExecutionLog,filePath);
     }
 }

@@ -43,55 +43,63 @@ public class WebDispatchClient {
         if (header == null || header.isBlank()) {
             throw new IllegalArgumentException("POINT_HEADER_REQUEST 不能为空");
         }
-        Consumer<HttpHeaders> headersConsumer =
-                h -> h.set(ClientConstant.POINT_HEADER_REQUEST, header);
-
         return instances.stream()
-                .map(inst -> CompletableFuture.supplyAsync(() -> {
-                    try {
-                        semaphore.acquire();
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        return new WebClientResultInfo(false, null, "interrupted");
-                    }
-                    try {
-                        Boolean ok = webClient.post()
-                                .uri(uriBuilder -> uriBuilder
-                                        .scheme("http")
-                                        .host(inst.getHost())
-                                        .port(inst.getPort())
-                                        .path(uri)
-                                        .build())
-                                .headers(headersConsumer)
-                                .bodyValue(config)
-                                .retrieve()
-                                .bodyToMono(Boolean.class)
-                                .timeout(Duration.ofSeconds(2))
-                                .block();
-                        boolean success = Boolean.TRUE.equals(ok);
-                        return success
-                                ? new WebClientResultInfo(true, config, null)
-                                : new WebClientResultInfo(false, config, "updater rejected");
-                    } catch (Exception e) {
-                        log.error("调度失败, instance={}, config={}",
-                                inst.getHost() + ":" + inst.getPort(), config, e);
-                        return new WebClientResultInfo(false, config, e.getMessage());
-                    } finally {
-                        semaphore.release();
-                    }
-                }, dispatchPool))
+                .map(inst -> CompletableFuture.supplyAsync(() ->
+                        postDispatch(inst,config,header,uri), dispatchPool))
                 .toList();
     }
+    public WebClientResultInfo postDispatch(ServiceInstance instances,
+                                                                     Object config, String header,
+                                                                     String uri) {
+        Consumer<HttpHeaders> headersConsumer =
+                h -> h.set(ClientConstant.POINT_HEADER_REQUEST, header);
+        try {
+            semaphore.acquire();
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return new WebClientResultInfo(false, null, "interrupted");
+        }
+        try {
+            Boolean ok = webClient.post()
+                    .uri(uriBuilder -> uriBuilder
+                            .scheme("http")
+                            .host(instances.getHost())
+                            .port(instances.getPort())
+                            .path(uri)
+                            .build())
+                    .headers(headersConsumer)
+                    .bodyValue(config)
+                    .retrieve()
+                    .bodyToMono(Boolean.class)
+                    .timeout(Duration.ofSeconds(2))
+                    .block();
+            boolean success = Boolean.TRUE.equals(ok);
+            return success
+                    ? new WebClientResultInfo(true, config, null)
+                    : new WebClientResultInfo(false, config, "updater rejected");
+        } catch (Exception e) {
+            log.error("调度失败, instance={}, config={}",
+                    instances.getHost() + ":" + instances.getPort(), config, e);
+            return new WebClientResultInfo(false, config, e.getMessage());
+        } finally {
+            semaphore.release();
+        }
+    }
     public boolean validResult(List<CompletableFuture<WebClientResultInfo>> completableFutureList){
+        boolean res = true;
         try {
             for(CompletableFuture<WebClientResultInfo> future:completableFutureList){
-                WebClientResultInfo webClientResultInfo = future.get();
-                if(!webClientResultInfo.isSuccess()){
-                    log.error("请求操作失败{}result:{}", webClientResultInfo.getErrorMsg(), webClientResultInfo.getResult());
-                }
+                res &= validResult(future.get());
             }
         } catch (ExecutionException | InterruptedException e) {
             throw new RuntimeException(e);
+        }
+        return res;
+    }
+    public boolean validResult(WebClientResultInfo webClientResultInfo){
+        if(!webClientResultInfo.isSuccess()){
+            log.error("请求操作失败{}result:{}", webClientResultInfo.getErrorMsg(), webClientResultInfo.getResult());
+            return false;
         }
         return true;
     }

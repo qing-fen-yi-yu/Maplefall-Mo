@@ -9,4 +9,5 @@ import lombok.Data;
 public class TaskExecutionVo {
     private TaskExecutionStatus taskExecutionStatus;
     private String runRes;
+    private String execution;
 }

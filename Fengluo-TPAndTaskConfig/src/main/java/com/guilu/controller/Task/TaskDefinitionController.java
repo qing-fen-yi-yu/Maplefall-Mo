@@ -46,7 +46,7 @@ public class TaskDefinitionController {
     }
     @ApiOperation("根据任务Id执行任务")
     @PostMapping("run/task/{id}")
-    public Result<TaskExecutionVo> runTask(@PathVariable Long id, @RequestParam String instanceId,
+    public Result<List<TaskExecutionVo>> runTask(@PathVariable Long id, @RequestParam String instanceId,
             @RequestParam String service,@RequestParam Boolean test){
         return Result.success(taskDefinitionService.runTask(id,instanceId,service,test));
     }

@@ -51,6 +51,11 @@ public class TaskDefinition implements Serializable {
      */
     @TableField("handler")
     private String handler;
+    /**
+     * 执行器类型-默认或不存在执行器则为DEFAULT
+     */
+    @TableField("scheduler_type")
+    private String schedulerType;
 
     /**
      * Cron表达式

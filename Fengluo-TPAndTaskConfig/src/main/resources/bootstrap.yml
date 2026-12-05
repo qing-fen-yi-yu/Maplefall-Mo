@@ -80,6 +80,8 @@ task:
       - clazz: com.guilu.Listener.TPConfigListener
         method: [refreshInstanceAndSnapshot]
         cancel: false
+    scheduled:
+      taskrecord: true
 #      - clazz:  testTaskProcessor.TestClass
 #        method: [test5 test3]
 #        cancel: true

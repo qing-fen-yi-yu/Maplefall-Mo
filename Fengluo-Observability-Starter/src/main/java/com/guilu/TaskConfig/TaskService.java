@@ -7,9 +7,8 @@ import com.guilu.domain.vo.SpringScheduledTaskDfiVo;
 import com.guilu.domain.vo.TaskExecutionVo;
 import com.guilu.enums.TaskStatus;
 import com.guilu.exception.BusinessException.TaskException;
+import com.guilu.manager.MfSchedulerManager;
 import com.guilu.manager.TaskManager;
-import com.guilu.quartz.MfTaskUtils;
-import com.guilu.quartz.constants.DataKey;
 import lombok.RequiredArgsConstructor;
 import org.quartz.*;
 
@@ -20,6 +19,7 @@ import java.util.stream.Collectors;
 public class TaskService {
     private final TaskManager taskManager;
     private final TaskExecutionLog taskExecutionLog;
+    private final MfSchedulerManager schedulerManager;
 
     public TaskExecutionVo runTask(String id, Boolean test) {
         //返回任务的执行信息
@@ -32,7 +32,7 @@ public class TaskService {
             runTask(mfTask);
         } else {
             //测试任务-只运行一次
-            testTask(mfTask);
+            return testTask(mfTask);
         }
         return taskExecutionLog.getTaskExecution(mfTask.getTaskId(),now);
     }
@@ -45,34 +45,27 @@ public class TaskService {
         return true;
     }
 
-    private void runTask(DispatchMFTask mfTask){
+    public void runTask(DispatchMFTask mfTask){
         try {
             if(schedulerCondition(mfTask)){
                 Scheduler scheduler = mfTask.getScheduler();
                 if(scheduler != null){
                     scheduler.start();
                 } else {
-                    Scheduler s = MfTaskUtils.getSchedulerByCron(mfTask.getCron(),
-                            MfTaskUtils.getJobDetail(mfTask, Map.of(DataKey.MFTASK, mfTask)));
-                    mfTask.setQuartzSchedule(s, new JobKey(mfTask.getTaskId(), mfTask.getGroup()));
+                    Map<String, Scheduler> stringSchedulerMap = schedulerManager.get(mfTask.getSchedulerType());
+                    scheduler = schedulerManager.getSchedulerByMap(stringSchedulerMap);
+                    mfTask.setSchedulerType(schedulerManager.getSchedulerNameByMap(stringSchedulerMap));
+                    mfTask.setQuartzSchedule(scheduler, new JobKey(mfTask.getTaskId(), mfTask.getGroup()));
                     mfTask.setTaskStatus(TaskStatus.Started);
-                    s.start();
+                    scheduler.start();
                 }
             }
         } catch (SchedulerException e) {
             throw new RuntimeException(e);
         }
     }
-    private void testTask(DispatchMFTask mfTask){
-        if(schedulerCondition(mfTask)){
-            JobDetail jobDetail = MfTaskUtils.getJobDetail(mfTask, Map.of(DataKey.MFTASK, mfTask));
-            try {
-                Scheduler scheduler = MfTaskUtils.getSchedulerByTime(new String[]{"1","0"},jobDetail);
-                scheduler.start();
-            } catch (SchedulerException e) {
-                throw new RuntimeException(e);
-            }
-        }
+    public TaskExecutionVo testTask(DispatchMFTask mfTask){
+        return taskManager.testTask(mfTask);
     }
     private boolean schedulerCondition(DispatchMFTask mfTask) {
         //判断能否进行使用调度器

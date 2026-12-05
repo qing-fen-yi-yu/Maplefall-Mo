@@ -136,7 +136,12 @@
     },{
       "name": "task.dispatch.unrecord.filepath",
       "type": "java.lang.String",
-      "description": "如果结束时任务执行记录写入失败，写入的json文件地址"
+      "description": "如果结束时任务执行记录写入数据库失败，写入的备份文件地址"
+    },{
+      "name": "task.dispatch.scheduled.taskrecord",
+      "type": "java.lang.Boolean",
+      "description": "是否记录scheduled任务",
+      "defaultValue": false
     }
   ]
 }

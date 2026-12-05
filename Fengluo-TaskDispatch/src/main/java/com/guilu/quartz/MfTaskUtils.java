@@ -37,13 +37,15 @@ public class MfTaskUtils {
         return getJobDetail(task,toJobDataMap(map));
     }
 
-
-    private static JobDataMap toJobDataMap(Map<String,Object> map){
+    /**
+     * @param map - -任务中必须携带mftask参数并传入DispatchMFTask对象
+     */
+    public static JobDataMap toJobDataMap(Map<String,Object> map){
         JobDataMap jobDataMap = new JobDataMap();
         jobDataMap.putAll(map);
         return  jobDataMap;
     }
-    private static Trigger createTrigger(String[] st,TriggerType triggerType){
+    public static Trigger createTrigger(String[] st,TriggerType triggerType){
         if(st==null||st.length==0|| StringUtils.isBlank(st[0])){
             throw new TaskException("任务配置参数为空");
         }

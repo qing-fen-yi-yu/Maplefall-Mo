@@ -1,7 +1,5 @@
 package com.guilu.quartz;
 
-import com.guilu.Event.TaskExecutionEvent;
-import com.guilu.EventPublisher.AbstractEventPublisher;
 import com.guilu.domain.DispatchMFTask;
 import com.guilu.exception.BusinessException.TaskException;
 import com.guilu.quartz.constants.DataKey;
@@ -59,15 +57,7 @@ public class MftaskJob implements Job {
             throw new TaskException("参数不匹配: method=" + method + ", args=" + args.length, e);
         }finally {
             LocalDateTime end = LocalDateTime.now();
-            toWriteExecutionLog(mfTask,target,method,invokeRes,throwable,start,end);
-        }
-    }
-    private void toWriteExecutionLog(DispatchMFTask task, Object handler,Method method,Object invokeRes,
-                                     Throwable throwable, LocalDateTime start, LocalDateTime end) {
-        try {
-            AbstractEventPublisher.publishEvent(new TaskExecutionEvent(this,task, handler,method.getName(), invokeRes, throwable, start, end));
-        } catch (Exception e) {
-            log.error("发布任务执行事件失败: taskId={}", task.getTaskId(), e);
+            mfTask.toWriteExecutionLog(mfTask,target,method,invokeRes,throwable,start,end);
         }
     }
 }
